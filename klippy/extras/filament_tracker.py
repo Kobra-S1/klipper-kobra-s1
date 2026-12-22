@@ -25,6 +25,20 @@
 #   Use adc_inverted = True when the sensor reads low voltage with no
 #   filament (e.g. RDM hub on main MCU).  GPIO pins use the '!' prefix
 #   in the pin name for inversion instead.
+#
+# Encoder hysteresis (ADC only, optional):
+#   encoder_threshold_low / encoder_threshold_high (volts, default both
+#   ADC_REFER_VOLTAGE = the fixed threshold as before).  With
+#   low < high the encoder channel only changes state when the reading
+#   crosses the threshold on the other side; readings in between keep
+#   the last state.  This helps when the encoder's high level sags below
+#   the fixed threshold in some phases (measured on a Kobra S1 RDM
+#   encoder: low ~0.04, high usually 0.95, but 0.50-0.68 for minutes -
+#   with 0.70 no edge was counted at all).  The detect channel always
+#   uses ADC_REFER_VOLTAGE.
+#   adc_diag() returns statistics of the encoder readings since the last
+#   call (min/max/mean, share near the thresholds, edges, edges after a
+#   single sample) to choose the thresholds or to log them per window.
 # - Pulses: counted from the encoder input.
 # - Optional callback hook to notify other modules.
 #
@@ -46,6 +60,7 @@ ADC_SAMPLE_COUNT      = 4       # samples to average per report (= 4 ms)
 ADC_REFER_VOLTAGE     = 0.70    # volts; above this = "open" on that channel
 ABSENCE_TIMEOUT       = 5.0     # seconds; both-open must persist this long
 CHECK_RUNOUT_TIMEOUT  = 0.250   # seconds between motion-detection checks
+ADC_DIAG_NEAR         = 0.05    # volts; adc_diag(): "near" a threshold
 
 class FilamentTrackerStatus:
     """Mutable container for the filament tracker's runtime state.
@@ -134,6 +149,10 @@ class FilamentTracker:
         self._detect_pin_is_switch = config.getboolean(
             "detect_pin_is_switch", False)
         self._adc_inverted = config.getboolean("adc_inverted", False)
+        self._enc_lo = config.getfloat("encoder_threshold_low",
+                                       ADC_REFER_VOLTAGE, minval=0.)
+        self._enc_hi = config.getfloat("encoder_threshold_high",
+                                       ADC_REFER_VOLTAGE, minval=self._enc_lo)
         # Initial ADC values represent "open" (no filament).
         # Normal: high voltage = open.  Inverted: low voltage = open.
         self._detect_adc_val = 0.0 if self._adc_inverted else 1.0
@@ -141,6 +160,8 @@ class FilamentTracker:
         self._absence_timeout = config.getfloat(
             "absence_timeout", ABSENCE_TIMEOUT, above=0.)
         self._last_edge_time = -self._absence_timeout
+        self._adc_diag_reset()
+        self._enc_run = 0  # encoder samples since the last edge
         # Zero-cost tracing: when disabled _trace is a no-op;
         # when enabled it logs state transitions at INFO level.
         self._debug_trace = config.getboolean("debug_trace", False)
@@ -389,7 +410,65 @@ class FilamentTracker:
     def _encoder_adc_handler(self, read_time, read_value):
         """ADC callback for the encoder pin."""
         self._encoder_adc_val = read_value
+        pulses = self.tracker_status.encoder_pulse
         self._update_adc_state(read_time)
+        self._adc_diag_note(read_value,
+                            self.tracker_status.encoder_pulse != pulses)
+
+    def _encoder_open(self, value, was_open):
+        """Encoder channel open?  With encoder_threshold_low < _high the
+        state only changes once the reading crosses the threshold on the
+        other side (hysteresis); with equal thresholds (default) it is the
+        plain comparison as for the detect channel."""
+        lo, hi = self._enc_lo, self._enc_hi
+        if lo == hi:
+            return value < lo if self._adc_inverted else value > lo
+        if value > hi:
+            high = True
+        elif value < lo:
+            high = False
+        else:
+            return was_open
+        return high != self._adc_inverted
+
+    # Encoder signal statistics (ADC only)
+    def _adc_diag_reset(self):
+        self._diag = {'n': 0, 'min': None, 'max': None, 'sum': 0.,
+                      'near': 0, 'edges': 0, 'short': 0}
+
+    def _adc_diag_note(self, value, edge):
+        d = self._diag
+        d['n'] += 1
+        d['sum'] += value
+        d['min'] = value if d['min'] is None else min(d['min'], value)
+        d['max'] = value if d['max'] is None else max(d['max'], value)
+        if self._enc_lo - ADC_DIAG_NEAR < value < self._enc_hi + ADC_DIAG_NEAR:
+            d['near'] += 1
+        self._enc_run += 1
+        if edge:
+            d['edges'] += 1
+            if self._enc_run <= 1:
+                # the state held for one sample only: chatter at the
+                # threshold
+                d['short'] += 1
+            self._enc_run = 0
+
+    def adc_diag(self, reset=True):
+        """Encoder ADC readings since the last call: n, min, max, mean,
+        near (share between or near the thresholds), edges, short (edges
+        after a single sample), threshold [low, high] - or None without
+        ADC readings (GPIO variant)."""
+        d = self._diag
+        if reset:
+            self._adc_diag_reset()
+        if not d['n']:
+            return None
+        return {'n': d['n'], 'min': round(d['min'], 3),
+                'max': round(d['max'], 3),
+                'mean': round(d['sum'] / d['n'], 3),
+                'near': round(d['near'] / d['n'], 3),
+                'edges': d['edges'], 'short': d['short'],
+                'threshold': [self._enc_lo, self._enc_hi]}
 
     def _update_adc_state(self, eventtime):
         """Re-evaluate presence and encoder state from the latest ADC readings.
@@ -405,10 +484,11 @@ class FilamentTracker:
         """
         if self._adc_inverted:
             detect_open = self._detect_adc_val < ADC_REFER_VOLTAGE
-            encoder_open = self._encoder_adc_val < ADC_REFER_VOLTAGE
         else:
             detect_open = self._detect_adc_val > ADC_REFER_VOLTAGE
-            encoder_open = self._encoder_adc_val > ADC_REFER_VOLTAGE
+        encoder_open = self._encoder_open(
+            self._encoder_adc_val,
+            bool(self.tracker_status.encoder_signal_state))
 
         # Count encoder edges from the encoder channel
         encoder_state = 1 if encoder_open else 0
