@@ -21,6 +21,7 @@ This is a fork of klipper, adapter for Kobra K3 / KS1 and similar printers of th
 
 Klippy changes:
 It has additional klippy extras modules added (ported from Anycubic's go-klipper) to support the CS1237 strain gauge for probing and LIS2DW12 for resonance measurements.
+From MCU firmware v2.0.14 on, the image also carries Klipper's own LIS2DW driver. To use it, replace the `[lis2dw12]` section with `[lis2dw]`, set `accel_chip: lis2dw` in `[resonance_tester]` and drop the `rate` option.
 The klippy part is compatible with the (pretty ancient) V1.4.0 MCU firmware, so it's possible to run klippy with this old MCU firmware, but you will get WARNINGS regarding missing commands in the MCU from klippy at startup.
 
 MCU changes:

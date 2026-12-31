@@ -63,7 +63,7 @@ config SERIAL_BAUD
 config FIRMWARE_VERSION
     string "Firmware version string"
     depends on WANT_FLASH_OTA
-    default "v2.0.13"
+    default "v2.0.14"
     help
         Firmware version identifier used for OTA updates.
 
