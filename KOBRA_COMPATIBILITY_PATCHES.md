@@ -5,8 +5,8 @@ This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
 ## 1) Added Modules (Anycubic / Kobra)
 
 ### CS1237 module
-- `src/sensor_cs1237.c`
-- `src/sensor_cs1237.h`
+- `src/cs1237_ks1.c`
+- `src/cs1237_ks1.h`
 
 ### LIS2DW12 module
 - `src/sensor_lis2dw12.c` (active module used by `src/Makefile`)
@@ -42,7 +42,7 @@ This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
 - `src/generic/Debug_serial_irq.h`
 
 ### Build/config wiring added for the above modules
-- `src/Makefile` (adds `ota_data.c`, `otacmd.c`, `sensor_cs1237.c`, `sensor_lis2dw12.c`)
+- `src/Makefile` (adds `ota_data.c`, `otacmd.c`, `cs1237_ks1.c`, `sensor_lis2dw12.c`)
 - `src/stm32/Makefile` (adds flash/HAL/debug objects)
 - `src/Kconfig` (adds `CONFIG_FIRMWARE_VERSION`, default tuning)
 - `src/stm32/Kconfig` (adds OTA flash layout addresses)

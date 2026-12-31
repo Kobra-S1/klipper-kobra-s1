@@ -24,6 +24,7 @@ src-$(CONFIG_WANT_BMI160) += sensor_bmi160.c
 src-$(CONFIG_WANT_MPU9250) += sensor_mpu9250.c
 src-$(CONFIG_WANT_ICM20948) += sensor_icm20948.c
 src-$(CONFIG_WANT_HX71X) += sensor_hx71x.c
+src-$(CONFIG_WANT_CS1237) += sensor_cs1237.c
 src-$(CONFIG_WANT_ADS1220) += sensor_ads1220.c
 src-$(CONFIG_WANT_ADS131M0X) += sensor_ads131m0x.c
 src-$(CONFIG_WANT_LDC1612) += sensor_ldc1612.c
@@ -34,6 +35,6 @@ src-$(CONFIG_WANT_TRIGGER_ANALOG) += trigger_analog.c
 
 # Anycubic additions
 src-$(CONFIG_WANT_FLASH_OTA) += ota_data.c otacmd.c
-src-$(CONFIG_WANT_SENSOR_CS1237) += sensor_cs1237.c
+src-$(CONFIG_WANT_SENSOR_CS1237) += cs1237_ks1.c
 src-$(CONFIG_WANT_SENSOR_LIS2DW12) += sensor_lis2dw12.c
 # Disabled unneded modules to stay under 96 message limit for k3c if basic go-klipper compatibility is needed
