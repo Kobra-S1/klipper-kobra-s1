@@ -90,6 +90,11 @@ done
 grep -qx '#define CONFIG_INITIAL_PINS "PB4"' "$work/ks1/autoconf.h" \
     || fail "ks1: the startup pin PB4 is not set"
 check_commands ks1 anycubic
+# Upstream's [lis2dw] works next to Anycubic's [lis2dw12].
+for cmd in config_lis2dw query_lis2dw query_lis2dw_status; do
+    grep -q "\"$cmd oid=" "$work/ks1/klipper.dict" \
+        || fail "ks1: no $cmd, a [lis2dw] section cannot be used"
+done
 echo "PASS: the Kobra S1 image has its flash layout and Anycubic commands"
 
 # build.sh itself, on a copy of the tree: it writes into out/ and the tree root.

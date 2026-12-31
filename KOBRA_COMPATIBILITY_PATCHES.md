@@ -10,6 +10,7 @@ This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
 
 ### LIS2DW12 module
 - `src/sensor_lis2dw12.c` (active module used by `src/Makefile`)
+- Klipper's `src/sensor_lis2dw.c` is built into Anycubic images too
 
 ### OTA protocol module
 - `src/otacmd.c`

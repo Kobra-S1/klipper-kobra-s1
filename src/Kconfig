@@ -150,10 +150,11 @@ config WANT_ADXL345
     bool
     depends on WANT_SPI
     default y if !WANT_FLASH_OTA
+# Also in Anycubic images: [lis2dw] works there next to [lis2dw12]
 config WANT_LIS2DW
     bool
     depends on WANT_SPI || WANT_I2C
-    default y if !WANT_FLASH_OTA
+    default y
 config WANT_BMI160
     bool
     depends on WANT_SPI || WANT_I2C
