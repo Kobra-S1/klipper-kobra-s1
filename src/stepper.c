@@ -14,12 +14,18 @@
 #include "stepper.h" // stepper_event
 #include "trsync.h" // trsync_add_signal
 
+// Anycubic images declare the constants only with edge optimization
+#if !CONFIG_WANT_FLASH_OTA
+DECL_CONSTANT("STEPPER_STEP_BOTH_EDGE", 1);
+#endif
+
 #if CONFIG_INLINE_STEPPER_HACK && CONFIG_WANT_STEPPER_OPTIMIZED_BOTH_EDGE
  #define HAVE_EDGE_OPTIMIZATION 1
  #define HAVE_AVR_OPTIMIZATION 0
- // Declare constants only when edge optimization is actually enabled
+ #if CONFIG_WANT_FLASH_OTA
  DECL_CONSTANT("STEPPER_STEP_BOTH_EDGE", 1);
  DECL_CONSTANT("STEPPER_BOTH_EDGE", 1);  // Backward-compatible for klipper-go
+ #endif
 #elif CONFIG_INLINE_STEPPER_HACK && CONFIG_MACH_AVR
  #define HAVE_EDGE_OPTIMIZATION 0
  #define HAVE_AVR_OPTIMIZATION 1

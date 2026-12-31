@@ -42,6 +42,8 @@ This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
 - `src/generic/Debug_serial_irq.h`
 
 ### Build/config wiring added for the above modules
+- Everything below applies only with `CONFIG_WANT_FLASH_OTA`
+  (`src/stm32/Kconfig`); `scripts/test-anycubic-flash-layout.sh` checks it
 - `src/Makefile` (adds `ota_data.c`, `otacmd.c`, `cs1237_ks1.c`, `sensor_lis2dw12.c`)
 - `src/stm32/Makefile` (adds flash/HAL/debug objects)
 - `src/Kconfig` (adds `CONFIG_FIRMWARE_VERSION`, default tuning)

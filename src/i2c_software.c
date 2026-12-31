@@ -45,6 +45,7 @@ DECL_COMMAND(command_i2c_set_sw_bus,
              "i2c_set_sw_bus oid=%c scl_pin=%u sda_pin=%u"
              " pulse_ticks=%u address=%u");
 
+#if CONFIG_WANT_FLASH_OTA
 // Backward-compatible command for klipper-go: rate is in Hz, convert to ticks
 // Note: vanilla Klipper uses seconds_to_clock(1./speed/2) for I2C half-cycle.
 void
@@ -57,6 +58,7 @@ command_i2c_set_software_bus(uint32_t *args)
 DECL_COMMAND(command_i2c_set_software_bus,
              "i2c_set_software_bus oid=%c scl_pin=%u sda_pin=%u"
              " rate=%u address=%u");
+#endif
 
 static void
 i2c_delay(uint32_t ticks)

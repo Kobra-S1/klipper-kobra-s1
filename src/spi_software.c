@@ -47,6 +47,7 @@ DECL_COMMAND(command_spi_set_sw_bus,
              "spi_set_sw_bus oid=%c miso_pin=%u mosi_pin=%u sclk_pin=%u"
              " mode=%u pulse_ticks=%u");
 
+#if CONFIG_WANT_FLASH_OTA
 // Backward-compatible command for klipper-go: rate is in Hz, convert to ticks
 void
 command_spi_set_software_bus(uint32_t *args)
@@ -59,6 +60,7 @@ command_spi_set_software_bus(uint32_t *args)
 DECL_COMMAND(command_spi_set_software_bus,
              "spi_set_software_bus oid=%c miso_pin=%u mosi_pin=%u sclk_pin=%u"
              " mode=%u rate=%u");
+#endif
 
 static void
 spi_delay(uint32_t end)

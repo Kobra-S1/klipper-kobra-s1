@@ -278,7 +278,9 @@ config_reset(uint32_t *args)
     sched_clear_shutdown();
     irq_enable();
 }
+#if CONFIG_WANT_FLASH_OTA
 DECL_COMMAND_FLAGS(config_reset, HF_IN_SHUTDOWN, "config_reset");
+#endif
 #endif
 
 

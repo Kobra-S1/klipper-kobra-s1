@@ -4,14 +4,13 @@ mainmenu "Klipper Firmware Configuration"
 
 config LOW_LEVEL_OPTIONS
     bool "Enable extra low-level configuration options"
-    default y
+    default y if WANT_FLASH_OTA
     help
         Enable low-level configuration options that (if modified) may
         result in a build that does not function correctly.
 
 choice
     prompt "Micro-controller Architecture"
-    default MACH_STM32
     config MACH_AVR
         bool "Atmega AVR"
     config MACH_ATSAM
@@ -54,14 +53,16 @@ config SERIAL
 config SERIAL_BAUD
     depends on SERIAL
     int "Baud rate for serial port" if LOW_LEVEL_OPTIONS
-    default 576000
+    default 576000 if WANT_FLASH_OTA
+    default 250000
     help
         Specify the baud rate of the serial port. This should be set
         to 250000. Read the FAQ before changing this value.
 
-# Firmware version for OTA updates
+# Firmware version for OTA updates; other boards report the git version
 config FIRMWARE_VERSION
     string "Firmware version string"
+    depends on WANT_FLASH_OTA
     default "v2.0.11"
     help
         Firmware version identifier used for OTA updates.
@@ -132,79 +133,76 @@ config WANT_TMCUART
 config WANT_NEOPIXEL
     bool
     depends on HAVE_GPIO
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_PULSE_COUNTER
     bool
     depends on HAVE_GPIO
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_ST7920
     bool
     depends on HAVE_GPIO
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_HD44780
     bool
     depends on HAVE_GPIO
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_ADXL345
     bool
     depends on WANT_SPI
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_LIS2DW
     bool
     depends on WANT_SPI || WANT_I2C
-    default n
+    default y if !WANT_FLASH_OTA
+config WANT_BMI160
+    bool
+    depends on WANT_SPI || WANT_I2C
+    default y if !WANT_FLASH_OTA
 config WANT_MPU9250
     bool
     depends on WANT_I2C
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_ICM20948
     bool
     depends on WANT_I2C
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_THERMOCOUPLE
     bool
     depends on WANT_SPI
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_HX71X
     bool
     depends on HAVE_GPIO
-    default y if MACH_LINUX
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_CS1237
     bool
     depends on HAVE_GPIO
-    default y if MACH_LINUX
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_ADS131M0X
     bool
     depends on WANT_SPI
-    default y if MACH_LINUX
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_ADS1220
     bool
     depends on WANT_SPI
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_LDC1612
     bool
     depends on WANT_I2C
-    default n
+    default y if !WANT_FLASH_OTA
 config WANT_SENSOR_ANGLE
     bool
     depends on WANT_SPI
-    default n
-config WANT_FLASH_OTA
-    bool
-    depends on MACH_STM32
-    default y
+    default y if !WANT_FLASH_OTA
+# Anycubic drivers, only in Anycubic images (src/stm32/Kconfig)
 config WANT_SENSOR_CS1237
     bool
-    depends on MACH_STM32 && HAVE_GPIO
+    depends on WANT_FLASH_OTA && HAVE_GPIO
     default y
 config WANT_SENSOR_LIS2DW12
     bool
-    depends on WANT_SPI
-    default y if MACH_STM32
-    default n
+    depends on WANT_FLASH_OTA && WANT_SPI
+    default y
 config NEED_SENSOR_BULK
     bool
     depends on WANT_ADXL345 || WANT_LIS2DW || WANT_BMI160 || WANT_MPU9250 || WANT_ICM20948 \
@@ -215,13 +213,11 @@ config WANT_TRIGGER_ANALOG
     bool
     depends on WANT_ADC || WANT_HX71X || WANT_CS1237 || WANT_ADS1220 \
         || WANT_ADS131M0X || WANT_LDC1612
-    default y if MACH_LINUX
-    default n
+    default y if !WANT_FLASH_OTA
 config NEED_SOS_FILTER
     bool
     depends on WANT_TRIGGER_ANALOG
-    default y if MACH_LINUX
-    default n
+    default y if !WANT_FLASH_OTA
 menu "Optional features (to reduce code size)"
     depends on HAVE_LIMITED_CODE_SIZE
 config WANT_ADC
@@ -303,16 +299,10 @@ config WANT_SENSOR_ANGLE
     bool "Support angle sensors"
     depends on WANT_SPI
 comment "Anycubic Kobra S1 features"
-    depends on MACH_STM32
-config WANT_FLASH_OTA
-    bool "Support OTA firmware updates"
-    depends on MACH_STM32
-config WANT_SENSOR_CS1237
-    bool "Support CS1237 ADC sensor"
-    depends on MACH_STM32 && HAVE_GPIO
+    depends on WANT_FLASH_OTA
 config WANT_SENSOR_LIS2DW12
     bool "Support LIS2DW12 accelerometer (Anycubic)"
-    depends on WANT_SPI
+    depends on WANT_FLASH_OTA && WANT_SPI
 comment "Other features"
     depends on WANT_ADC || WANT_HX71X || WANT_CS1237 || WANT_ADS1220 \
         || WANT_ADS131M0X || WANT_LDC1612
@@ -365,7 +355,7 @@ config WANT_STEPPER_OPTIMIZED_BOTH_EDGE
 # Support setting gpio state at startup
 config INITIAL_PINS
     string "GPIO pins to set at micro-controller startup"
-    default "PB4" if MACH_STM32F103
+    default "PB4" if MACH_STM32F103 && WANT_FLASH_OTA
     default ""
     depends on LOW_LEVEL_OPTIONS
     help
@@ -402,6 +392,7 @@ config HAVE_SOFTWARE_DIVIDE_REQUIRED
 # Debug output on separate serial port
 config DEBUG
     bool "Enable debug output on separate serial port"
+    depends on WANT_FLASH_OTA
     default y
     help
         Enable debug output via Debug_sendf() on a separate UART.

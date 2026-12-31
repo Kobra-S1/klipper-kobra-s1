@@ -4,6 +4,7 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
+#include "autoconf.h" // CONFIG_WANT_FLASH_OTA
 #include "basecmd.h" // oid_alloc
 #include "board/gpio.h" // struct gpio_adc
 #include "board/irq.h" // irq_disable
@@ -11,11 +12,9 @@
 #include "sched.h" // DECL_TASK
 #include "trigger_analog.h" // trigger_analog_update
 
-// Set to 1 for go-klipper compatibility (default).
-// Set to 0 to use the original batched analog_in protocol.
-#ifndef ADC_GO_KLIPPER_COMPAT
-#define ADC_GO_KLIPPER_COMPAT 1
-#endif
+// Anycubic images speak go-klipper's one-sample analog_in protocol, as the
+// stock firmware does; every other board uses the batched one.
+#define ADC_GO_KLIPPER_COMPAT CONFIG_WANT_FLASH_OTA
 
 #define BYTES_PER_SAMPLE 2
 

@@ -28,7 +28,6 @@ config BOARD_DIRECTORY
 
 choice
     prompt "Processor model"
-    default MACH_STM32F103
     config MACH_STM32F103
         bool "STM32F103"
         select MACH_STM32F1
@@ -205,7 +204,8 @@ config CLOCK_FREQ
     default 64000000 if MACH_STM32F103 && STM32_CLOCK_REF_INTERNAL
     # Kobra S1 MCU is a GigaDevice GD32F303 (STM32F103 reg-compatible, 120MHz-
     # capable). Matches Anycubic stock fw 1.4.3 which unlocked 72->120MHz.
-    default 120000000 if MACH_STM32F103
+    default 120000000 if MACH_STM32F103 && WANT_FLASH_OTA
+    default 72000000 if MACH_STM32F103
     default 120000000 if MACH_STM32F207
     default 84000000 if MACH_STM32F401
     default 168000000 if MACH_STM32F4x5
@@ -290,9 +290,20 @@ config STM32_DFU_ROM_ADDRESS
 # Bootloader
 ######################################################################
 
+# Everything that differs from upstream Klipper hangs on this option (here
+# and in src/Kconfig). build.sh --board sets it.
+config WANT_FLASH_OTA
+    bool "Anycubic Kobra S1 / Kobra 3 board (OTA bootloader)"
+    depends on MACH_STM32F103
+    default n
+    help
+        Build for an Anycubic Kobra S1 or Kobra 3 MCU: a GD32F303 behind
+        Anycubic's bootloader, which takes firmware updates over the serial
+        link. Leave it off for any other STM32F103 board.
+
 choice
     prompt "Bootloader offset"
-    default STM32_FLASH_START_8000
+    depends on !WANT_FLASH_OTA
     config STM32_FLASH_START_2000
         bool "8KiB bootloader" if MACH_STM32F1 || MACH_STM32F070 || MACH_STM32G0 || MACH_STM32G4 || MACH_STM32F0x2
     config STM32_FLASH_START_5000
@@ -326,6 +337,7 @@ choice
 endchoice
 config FLASH_APPLICATION_ADDRESS
     hex
+    default 0x8008000 if WANT_FLASH_OTA
     default 0x8000800 if STM32_FLASH_START_800
     default 0x8001000 if STM32_FLASH_START_1000
     default 0x8002000 if STM32_FLASH_START_2000
@@ -354,14 +366,17 @@ config ARMCM_RAM_VECTORTABLE
 ##############################################
 config FLASH_APP1_ADDRESS
     hex "APP1 (Primary) flash address"
+    depends on WANT_FLASH_OTA
     default 0x08008000
 
 config FLASH_APP2_ADDRESS
     hex "APP2 (OTA staging) flash address"
+    depends on WANT_FLASH_OTA
     default 0x08012000
 
 config FLASH_FACTORY_ADDRESS
     hex "Factory/recovery flash address"
+    depends on WANT_FLASH_OTA
     default 0x0801C000
 
 ##############################################
@@ -371,6 +386,7 @@ config FLASH_FACTORY_ADDRESS
 ###############################################
 config FLASH_OTA_DATA_ADDRESS
     hex "Firmware OTA data address"
+    depends on WANT_FLASH_OTA
     default 0x0801E000
 
 ######################################################################
@@ -420,7 +436,7 @@ config STM32F0_TRIM
 
 choice
     prompt "Communication interface"
-    default STM32_SERIAL_USART1
+    default STM32_SERIAL_USART1 if WANT_FLASH_OTA
     config STM32_USB_PA11_PA12
         bool "USB (on PA11/PA12)" if HAVE_STM32_USBFS || HAVE_STM32_USBOTG
         select USBSERIAL

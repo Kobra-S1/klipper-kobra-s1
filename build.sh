@@ -1,6 +1,11 @@
 #!/bin/bash
-# Build script for K3-klipper-mcu firmware
-# Kobra S1 with GD32F303 (STM32F103 compatible)
+# Copyright (C) 2026 Antiriad <mail.antiriad@gmail.com>
+#
+# Builds the Kobra MCU firmware
+# Anycubic Kobra S1 / Kobra 3 with GD32F303 (STM32F103 compatible); one image
+# serves both MCUs. --board ks1 writes the config and builds it.
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
 
 set -euo pipefail
 
@@ -10,30 +15,80 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
-# OTA payload limit for [mcu_ota mcu].
-# Can be overridden with: FW_MAX_SIZE=...
-FW_MAX_SIZE="${FW_MAX_SIZE:-40960}"
+# OTA payload limit for [mcu_ota mcu]. Derived from the board being built once
+# out/autoconf.h exists (derive_fw_max_size); FW_MAX_SIZE=... overrides it.
+FW_MAX_SIZE="${FW_MAX_SIZE:-}"
+
+# The image has to fit twice: the application region it runs from, and the
+# staging region the bootloader copies it out of.
+derive_fw_max_size() { # [AUTOCONF_H]
+    local conf="${1:-out/autoconf.h}"
+    local app app2 ota_data app_region staging
+    app=$(sed -n 's/^#define CONFIG_FLASH_APPLICATION_ADDRESS //p' "$conf")
+    app2=$(sed -n 's/^#define CONFIG_FLASH_APP2_ADDRESS //p' "$conf")
+    ota_data=$(sed -n 's/^#define CONFIG_FLASH_OTA_DATA_ADDRESS //p' "$conf")
+    [ -n "$app" ] && [ -n "$app2" ] && [ -n "$ota_data" ] || return 1
+    app_region=$(( app2 - app ))
+    staging=$(( ota_data - app2 ))
+    [ "$app_region" -gt 0 ] && [ "$staging" -gt 0 ] || return 1
+    if [ "$app_region" -lt "$staging" ]; then echo "$app_region"; else echo "$staging"; fi
+}
 
 # Parse arguments
 CLEAN_BUILD=0
 OPEN_SOURCE_BUILD=0
-for arg in "$@"; do
-    case "$arg" in
-        --clean|-c)
-            CLEAN_BUILD=1
-            ;;
-        --open-source|--open_source|open_source)
-            OPEN_SOURCE_BUILD=1
-            ;;
+BOARD=""
+usage() {
+    cat <<-USAGE
+	Usage: ./build.sh [--board BOARD] [--clean] [--open-source]
+
+	  --board BOARD   ks1 (Kobra S1 / Kobra 3; also ks1m, k3, k3v2). Writes
+	                  .config.board-ks1 and builds it.
+	  --clean         clean first and regenerate the config from defaults
+	  --open-source   mark the output as an open_source build
+
+	Without --board, set KCONFIG_CONFIG=<file> to build an existing config.
+	USAGE
+}
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --clean|-c) CLEAN_BUILD=1 ;;
+        --open-source|--open_source|open_source) OPEN_SOURCE_BUILD=1 ;;
+        --board) shift; BOARD="${1:-}" ;;
+        --board=*) BOARD="${1#--board=}" ;;
+        -h|--help) usage; exit 0 ;;
         *)
-            echo -e "${RED}Error: unknown argument '$arg'${NC}"
-            echo "Usage: ./build.sh [--clean] [--open-source]"
+            echo -e "${RED}Error: unknown argument '$1'${NC}"
+            usage >&2
             exit 1
             ;;
     esac
+    shift
 done
 
-echo -e "${GREEN}K3-klipper-mcu Build Script${NC}"
+# --board generates the config. CONFIG_WANT_FLASH_OTA selects the flash
+# layout, crystal and startup pins (src/stm32/Kconfig, src/Kconfig). The file
+# name leaves a hand-kept .config.ks1 alone.
+if [ -n "$BOARD" ]; then
+    case "$BOARD" in
+        ks1|ks1m|k3|k3v2) ;;
+        *)
+            echo -e "${RED}Error: unknown board '$BOARD'${NC}"
+            usage >&2
+            exit 1
+            ;;
+    esac
+    export KCONFIG_CONFIG=".config.board-ks1"
+    cat > "$KCONFIG_CONFIG" <<-CFG
+	CONFIG_MACH_STM32=y
+	CONFIG_MACH_STM32F103=y
+	CONFIG_MCU="stm32f103xe"
+	CONFIG_WANT_FLASH_OTA=y
+	CFG
+    CLEAN_BUILD=1
+fi
+
+echo -e "${GREEN}Kobra MCU firmware build${NC}"
 echo "================================"
 if [ $OPEN_SOURCE_BUILD -eq 1 ]; then
     echo -e "${YELLOW}Build mode: open_source${NC}"
@@ -66,7 +121,7 @@ arm-none-eabi-gcc --version | head -n 1
 # Check if selected config exists
 if [ ! -f "$CONFIG_FILE" ]; then
     echo -e "${RED}Error: config file not found: $CONFIG_FILE${NC}"
-    echo "Please run 'make menuconfig' to configure the build first."
+    echo "Pick a board: ./build.sh --board ks1 --clean"
     exit 1
 fi
 
@@ -94,7 +149,7 @@ if [ "${SKIP_CONFIG_SANITY:-0}" != "1" ]; then
             echo -e "${RED}Error: invalid config (${what}) in $CONFIG_FILE${NC}"
             echo "Expected: ${line}"
             echo -e "${YELLOW}Hint: stale config may contain wrong MCU/OTA settings.${NC}"
-            echo "Run: rm -f $CONFIG_FILE ${CONFIG_FILE}.old && KCONFIG_CONFIG=$CONFIG_FILE make menuconfig"
+            echo "Run: ./build.sh --board ks1 --clean"
             exit 1
         fi
     }
@@ -164,7 +219,7 @@ PY
     then
         echo -e "${RED}✗ OTA protocol sanity check failed.${NC}"
         echo -e "${YELLOW}Your build does not contain required OTA commands/responses.${NC}"
-        echo -e "${YELLOW}Hint: regenerate config with:${NC} rm -f $CONFIG_FILE ${CONFIG_FILE}.old && KCONFIG_CONFIG=$CONFIG_FILE make menuconfig"
+        echo -e "${YELLOW}Hint: regenerate config with:${NC} ./build.sh --board ks1 --clean"
         exit 1
     fi
     echo -e "${GREEN}✓ OTA protocol symbols verified${NC}"
@@ -205,6 +260,27 @@ PY
     fi
     echo -e "${GREEN}✓ Message-id compatibility verified${NC}"
     
+    # The bootloader loads SP and the reset vector from the application
+    # address; an image whose vector table points elsewhere never starts.
+    echo -e "${YELLOW}Checking the vector table against the application address...${NC}"
+    APP_ADDRESS=$(sed -n 's/^#define CONFIG_FLASH_APPLICATION_ADDRESS //p' out/autoconf.h)
+    if ! python3 - "$APP_ADDRESS" <<'PY'
+import struct
+import sys
+
+app = int(sys.argv[1], 0)
+data = open("out/klipper.bin", "rb").read()
+sp, reset = struct.unpack_from("<II", data, 0)
+if not 0x20000000 <= sp <= 0x20010000 or not app <= reset < app + len(data):
+    print(f"  SP=0x{sp:08x} reset=0x{reset:08x}, image at 0x{app:08x}")
+    sys.exit(1)
+print(f"  app at 0x{app:08x}, reset vector 0x{reset:08x}")
+PY
+    then
+        echo -e "${RED}✗ The firmware's vector table does not match its application address.${NC}"
+        exit 1
+    fi
+
     # Append CRC32 to binary for OTA compatibility
     # Rebuild .bin from .elf to ensure clean state, then append CRC
     echo -e "${YELLOW}Appending CRC32 for OTA...${NC}"
@@ -228,6 +304,14 @@ print(f'  CRC32: 0x{crc:08X}')
         exit 1
     fi
     PAYLOAD_SIZE=$((BIN_SIZE - 9))
+    if [ -z "$FW_MAX_SIZE" ]; then
+        FW_MAX_SIZE=$(derive_fw_max_size) || {
+            echo -e "${RED}✗ Cannot read the flash layout from out/autoconf.h.${NC}"
+            echo -e "${YELLOW}  Pass FW_MAX_SIZE=<bytes> to build anyway.${NC}"
+            exit 1
+        }
+        echo -e "  OTA limit for this board: ${FW_MAX_SIZE} bytes (from its flash layout)"
+    fi
     if [ "$PAYLOAD_SIZE" -gt "$FW_MAX_SIZE" ]; then
         echo -e "${RED}✗ Firmware too large for MCU OTA.${NC}"
         echo -e "${RED}  payload_size=${PAYLOAD_SIZE} bytes, fw_max_size=${FW_MAX_SIZE} bytes${NC}"
@@ -252,6 +336,8 @@ PY
     BUILD_DATE=$(date +%Y%m%d)
     
     # Create output filename
+    # Create output filename; mcu_ota_flasher.py finds the version via its
+    # _vX.Y.Z_ pattern.
     if [ $OPEN_SOURCE_BUILD -eq 1 ]; then
         OUTPUT_NAME="firmware_v${VERSION}_OS_${BUILD_DATE}"
     else
@@ -266,7 +352,7 @@ PY
     echo "Output files:"
     ls -lh "out/${OUTPUT_NAME}.elf" "out/${OUTPUT_NAME}.bin"
     echo ""
-    echo "Flash the .bin file to your Kobra S1 MCU"
+    echo "Flash the .bin file to your Kobra S1 MCU (application at ${APP_ADDRESS})"
 else
     echo -e "${RED}✗ Build failed!${NC}"
     exit 1
