@@ -44,19 +44,23 @@ dependencies with your distribution package manager instead.
 
 ```bash
 ./install-mcu-build-toolchain.sh
-rm -f .config
-make menuconfig
-./build.sh --clean
+./build.sh --board ks1      # Kobra S1 / Kobra 3, both MCUs
 ```
+
+The K3M is not covered: it shares the K3 mainboard, but its stock MCU firmware
+differs and this build is not verified on it.
+
+The result is `out/firmware_v<version>_<date>.bin`.
+
+`--board ks1` writes `.config.board-ks1` and builds it. To build a config of
+your own, run `KCONFIG_CONFIG=<file> ./build.sh --clean`; it needs
+`CONFIG_WANT_FLASH_OTA=y`. The Anycubic changes apply only with that option,
+so every other board builds as with upstream Klipper.
 
 ### Linux MCU
 
-In `make menuconfig` set:
-
-- `Micro-controller Architecture` = `Linux process`
-- `GPIO pins to set at micro-controller startup` should be no set (empty string)
-
-Then build and flash:
+Build and flash. In `make menuconfig`, set `Micro-controller Architecture` to
+`Linux process`.
 
 ```bash
 rm -f .config
@@ -95,7 +99,7 @@ echo 1 > /sys/class/gpio/gpio116/value
 
 This will reset both MCUs. Then try again to execute the flash script.
 
-If you have a KS3, no such GPIO is known, but at least for the toolhead MCU you can just shortly unplug and re-plug the USB-C style connector at the toolhead to reset the MCU.
+If you have a K3, no such GPIO is known, but at least for the toolhead MCU you can just shortly unplug and re-plug the USB-C style connector at the toolhead to reset the MCU.
 
 If you want to immediatly get the MCUs to transfer the new flashed image from passive to active bank, you can use again the above mentioned reset sequence.
 Give after the reset (or a power-cycle) the MCUs a few seconds time, so they can finish the flash copy. If that happens with the main MCU, than you have bad luck, maybe just retry then by power cycling the printer or use the flashing option via go-klipper itself:
@@ -117,13 +121,22 @@ OTA_START MCU=mcu UPDATE_PATH=/userdata/<name of firmware binary>.bin
 
 ### Usage Example
 
+Flash both MCUs with the same image: the mainboard on `/dev/ttyGS0`, the
+toolhead on `/dev/ttyGS1`. Use your own build from `out/`, or a prebuilt one
+from `mcu_build/`.
+
 ```bash
-python3 mcu_ota_flasher.py --port /dev/ttyGS0 --baudrate 576000 --firmware mcu_build/out/klipper.bin
+sudo systemctl stop klipper
+python3 mcu_ota_flasher.py --port /dev/ttyGS0 --firmware out/firmware_v<version>_<date>.bin
+python3 mcu_ota_flasher.py --port /dev/ttyGS1 --firmware out/firmware_v<version>_<date>.bin
 ```
+
+The script asks you to type `Yes` each time. Reset the MCUs afterwards to apply
+the image (see above).
 
 **Parameters:**
 - `--port`: Serial port connected to the MCU (e.g., `/dev/ttyGS0`)
-- `--baudrate`: Serial communication speed (default: 576000)
+- `--baud`: Serial communication speed (default: 576000)
 - `--firmware`: Path to the compiled firmware binary file
 
 ### Example flash output of a KS1 nozzle_mcu flashing sequence
