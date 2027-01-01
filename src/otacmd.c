@@ -7,7 +7,10 @@
 #include "board/gpio.h"
 #include "autoconf.h"
 #include "ota_data.h"
-#include "stm32/flash.h"
+#include "board/flash.h"
+#if CONFIG_ANYCUBIC_K2P
+#include "board/ota_k2p.h"
+#endif
 #include "board/Debug_serial_irq.h"
 #include "generic/armcm_timer.h" // udelay
 #include "string.h"
@@ -22,6 +25,9 @@ struct ota_cmd{
     struct ota_data ota_data;
     uint16_t offset;
     uint32_t flash_offset;
+#if CONFIG_ANYCUBIC_K2P
+    uint32_t erased_sectors;
+#endif
 };
 
 enum {
@@ -109,6 +115,9 @@ command_ota_start(uint32_t *args)
     struct ota_cmd *ota = oid_lookup(args[0], command_config_ota);
     ota->status = OTA_START;
     ota->offset = 0;
+#if CONFIG_ANYCUBIC_K2P
+    ota->erased_sectors = 0;
+#endif
     ota->ota_data.app_flag = 0;
     ota->ota_data.crc32 = args[1];
     ota->ota_data.version_major = args[2];
@@ -167,6 +176,16 @@ command_ota_transfer_response(uint32_t *args)
     if(ota->status == OTA_WRITING){
         irq_disable();
         if(data_len > 0){
+#if CONFIG_ANYCUBIC_K2P
+            struct k2p_ota_chunk chunk = {
+                ota->offset, args[1], data, data_len };
+            if(k2p_ota_prepare_chunk(&ota->config, &ota->erased_sectors,
+                                     &chunk)){
+                ota_status(ota,args[0],OTA_ERROR,EC_WRITE_ERR);
+                irq_enable();
+                return;
+            }
+#endif
             for(int i = 0;i < data_len;i += 4){
                 uint32_t dat = 0x12345678;
                 // 最后一帧数据且最后一个数据是换行符
@@ -224,7 +243,12 @@ command_ota_transfer_response(uint32_t *args)
                     ota->ota_data.version_patch,crc32,ota->ota_data.crc32,
                     ota->ota_data.offset);
             Debug_sendf("rx finshed\n");
-            if(crc32 > 0 && ota->ota_data.crc32 == crc32){
+            if(crc32 > 0 && ota->ota_data.crc32 == crc32
+#if CONFIG_ANYCUBIC_K2P
+               // The footer only repeats the host's CRC: check what was written
+               && k2p_ota_image_ok(ota->offset, crc32)
+#endif
+               ){
                 ota->ota_data.app_flag = 1;
                 ota->ota_data.offset = ota->offset;
                 int res = ota_data_save(&ota->ota_data,1);
@@ -268,6 +292,12 @@ ota_task(void)
     foreach_oid(oid, ota, command_config_ota) {
         uint_fast8_t status = ota->status;
         if(status == OTA_ERASEING){
+#if CONFIG_ANYCUBIC_K2P
+            // The host may erase the staging and metadata sectors before
+            // a transfer
+            res = k2p_ota_erase(&ota->config, &ota->erased_sectors,
+                                ota->flash_offset);
+#endif
             //res = flash_erase(&ota->config,
             //    app_addr + ota->flash_offset * OTA_FLASH_SECTOR);
             //Debug_sendf("%x,%d\n",

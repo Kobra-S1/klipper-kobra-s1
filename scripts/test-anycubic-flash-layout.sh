@@ -1,8 +1,8 @@
 #!/bin/bash
 # Checks that the Anycubic MCU changes apply only to Anycubic builds
 # (CONFIG_WANT_FLASH_OTA): every other board gets upstream Klipper's defaults
-# and commands, and the Kobra S1 / Kobra 3 image matches the flash layout its
-# bootloader expects. An image linked or configured for another layout never
+# and commands (CONFIG_ANYCUBIC_K2P on the HC32F460), and the Kobra images
+# match the flash layouts their bootloaders expect. An image linked or configured for another layout never
 # starts, or erases its own code.
 #
 # Usage: scripts/test-anycubic-flash-layout.sh   (needs arm-none-eabi-gcc)
@@ -27,7 +27,7 @@ build() { # NAME CONFIG_FILE - builds a copy of the config into $work/NAME
         || fail "$name build failed: $(grep -m3 -iE 'error' "$work/$name.log")"
 }
 
-check_commands() { # NAME anycubic|upstream
+check_commands() { # NAME anycubic|k2p|upstream
     python3 - "$work/$1/klipper.dict" "$1" "$2" <<'PY' || exit 1
 import json, sys
 path, name, want = sys.argv[1:]
@@ -37,7 +37,11 @@ anycubic = {"config_ota", "ota_start", "start_cs1237_report", "config_lis2dw12",
             "config_reset", "spi_set_software_bus", "i2c_set_software_bus"}
 batched_adc = any(c.startswith("query_analog_in ") and "bytes_per_report" in c
                   for c in commands)
-if want == "anycubic":
+if want == "k2p":
+    # No CS1237 load cell driver, STM32 reset helper or I2C driver on this MCU
+    anycubic -= {"start_cs1237_report", "config_reset", "i2c_set_software_bus"}
+    anycubic.add("bootloader_query_entery")
+if want in ("anycubic", "k2p"):
     if anycubic - names:
         sys.exit(f"FAIL: {name}: missing {sorted(anycubic - names)}")
     if batched_adc:
@@ -97,6 +101,23 @@ for cmd in config_lis2dw query_lis2dw query_lis2dw_status; do
 done
 echo "PASS: the Kobra S1 image has its flash layout and Anycubic commands"
 
+k2p="$work/k2p.seed"
+printf 'CONFIG_MACH_HC32F460=y\nCONFIG_ANYCUBIC_K2P=y\n' > "$k2p"
+build k2p "$k2p"
+for pair in CLOCK_FREQ:168000000 SERIAL_BAUD:576000 FLASH_SIZE:0xA000 \
+        FLASH_APPLICATION_ADDRESS:0x8000 FLASH_APP1_ADDRESS:0x8000 \
+        FLASH_APP2_ADDRESS:0x12000 FLASH_OTA_DATA_ADDRESS:0x3E000 \
+        FLASH_SECTOR_SIZE:0x2000; do
+    sym="${pair%%:*}" want="${pair#*:}"
+    got="$(sed -n "s/^#define CONFIG_$sym //p" "$work/k2p/autoconf.h")"
+    [ -n "$got" ] && [ $((got)) -eq $((want)) ] \
+        || fail "k2p: CONFIG_$sym is '${got:-unset}', the board needs $want"
+done
+grep -q '"RESERVE_PINS_serial": *"PB7,PB6"' "$work/k2p/klipper.dict" \
+    || fail "k2p: the host serial port is not PB7/PB6"
+check_commands k2p k2p
+echo "PASS: the Kobra 2 Pro image has its flash layout and Anycubic commands"
+
 # build.sh itself, on a copy of the tree: it writes into out/ and the tree root.
 mkdir "$work/tree"
 tar -cf - --exclude=./.git --exclude=./out --exclude='./.config*' . \
@@ -113,3 +134,12 @@ grep -q 'app at 0x08008000' "$work/buildsh.log" \
 ls "$work"/tree/out/firmware_v*_*.bin > /dev/null \
     || fail "build.sh produced no firmware_v*.bin"
 echo "PASS: build.sh --board ks1 builds a checked image"
+
+(cd "$work/tree" && rm -f out/firmware_v* && ./build.sh --board k2p) \
+    > "$work/buildsh-k2p.log" 2>&1 \
+    || fail "build.sh --board k2p failed: $(tail -5 "$work/buildsh-k2p.log")"
+grep -q 'payload size OK: [0-9]*/40951 bytes' "$work/buildsh-k2p.log" \
+    || fail "build.sh did not keep the whole K2P file inside 40 KiB"
+grep -q 'app at 0x00008000' "$work/buildsh-k2p.log" \
+    || fail "build.sh did not check the K2P vector table"
+echo "PASS: build.sh --board k2p builds a checked image"

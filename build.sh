@@ -3,7 +3,8 @@
 #
 # Builds the Kobra MCU firmware
 # Anycubic Kobra S1 / Kobra 3 with GD32F303 (STM32F103 compatible); one image
-# serves both MCUs. --board ks1 writes the config and builds it.
+# serves both MCUs (--board ks1). Kobra 2 Pro main MCU with HC32F460
+# (--board k2p). --board writes the config and builds it.
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -31,6 +32,11 @@ derive_fw_max_size() { # [AUTOCONF_H]
     app_region=$(( app2 - app ))
     staging=$(( ota_data - app2 ))
     [ "$app_region" -gt 0 ] && [ "$staging" -gt 0 ] || return 1
+    # Kobra 2 Pro: the whole file, trailer included, must fit the application
+    # region
+    if grep -q "^#define CONFIG_ANYCUBIC_K2P 1" "$conf"; then
+        app_region=$(( app_region - 9 ))
+    fi
     if [ "$app_region" -lt "$staging" ]; then echo "$app_region"; else echo "$staging"; fi
 }
 
@@ -42,8 +48,9 @@ usage() {
     cat <<-USAGE
 	Usage: ./build.sh [--board BOARD] [--clean] [--open-source]
 
-	  --board BOARD   ks1 (Kobra S1 / Kobra 3; also ks1m, k3, k3v2). Writes
-	                  .config.board-ks1 and builds it.
+	  --board BOARD   ks1 (Kobra S1 / Kobra 3; also ks1m, k3, k3v2) or k2p
+	                  (Kobra 2 Pro). Writes .config.board-ks1 or
+	                  .config.board-k2p and builds it.
 	  --clean         clean first and regenerate the config from defaults
 	  --open-source   mark the output as an open_source build
 
@@ -66,25 +73,34 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-# --board generates the config. CONFIG_WANT_FLASH_OTA selects the flash
-# layout, crystal and startup pins (src/stm32/Kconfig, src/Kconfig). The file
-# name leaves a hand-kept .config.ks1 alone.
+# --board generates the config. CONFIG_WANT_FLASH_OTA (ks1) and
+# CONFIG_ANYCUBIC_K2P (k2p) select the flash layout, serial port and pins
+# (src/stm32/Kconfig, src/hc32f460/Kconfig, src/Kconfig). The file name leaves a
+# hand-kept .config.ks1 alone.
 if [ -n "$BOARD" ]; then
     case "$BOARD" in
-        ks1|ks1m|k3|k3v2) ;;
+        ks1|ks1m|k3|k3v2)
+            export KCONFIG_CONFIG=".config.board-ks1"
+            cat > "$KCONFIG_CONFIG" <<-CFG
+	CONFIG_MACH_STM32=y
+	CONFIG_MACH_STM32F103=y
+	CONFIG_MCU="stm32f103xe"
+	CONFIG_WANT_FLASH_OTA=y
+	CFG
+            ;;
+        k2p)
+            export KCONFIG_CONFIG=".config.board-k2p"
+            cat > "$KCONFIG_CONFIG" <<-CFG
+	CONFIG_MACH_HC32F460=y
+	CONFIG_ANYCUBIC_K2P=y
+	CFG
+            ;;
         *)
             echo -e "${RED}Error: unknown board '$BOARD'${NC}"
             usage >&2
             exit 1
             ;;
     esac
-    export KCONFIG_CONFIG=".config.board-ks1"
-    cat > "$KCONFIG_CONFIG" <<-CFG
-	CONFIG_MACH_STM32=y
-	CONFIG_MACH_STM32F103=y
-	CONFIG_MCU="stm32f103xe"
-	CONFIG_WANT_FLASH_OTA=y
-	CFG
     CLEAN_BUILD=1
 fi
 
@@ -121,7 +137,7 @@ arm-none-eabi-gcc --version | head -n 1
 # Check if selected config exists
 if [ ! -f "$CONFIG_FILE" ]; then
     echo -e "${RED}Error: config file not found: $CONFIG_FILE${NC}"
-    echo "Pick a board: ./build.sh --board ks1 --clean"
+    echo "Pick a board: ./build.sh --board ks1|k2p"
     exit 1
 fi
 
@@ -137,7 +153,7 @@ if [ $CLEAN_BUILD -eq 1 ]; then
     make "${MAKE_ARGS[@]}" olddefconfig
 fi
 
-# Sanity-check config for Kobra S1 OTA firmware.
+# Sanity-check config for the OTA firmware of the selected board.
 # Set SKIP_CONFIG_SANITY=1 to bypass (not recommended).
 if [ "${SKIP_CONFIG_SANITY:-0}" != "1" ]; then
     echo -e "${YELLOW}Running config sanity checks...${NC}"
@@ -149,21 +165,33 @@ if [ "${SKIP_CONFIG_SANITY:-0}" != "1" ]; then
             echo -e "${RED}Error: invalid config (${what}) in $CONFIG_FILE${NC}"
             echo "Expected: ${line}"
             echo -e "${YELLOW}Hint: stale config may contain wrong MCU/OTA settings.${NC}"
-            echo "Run: ./build.sh --board ks1 --clean"
+            echo "Run: ./build.sh --board ks1|k2p"
             exit 1
         fi
     }
 
-    require_config_line "CONFIG_MACH_STM32=y" "MCU architecture"
-    require_config_line "CONFIG_MACH_STM32F103=y" "MCU model"
-    require_config_line "CONFIG_MCU=\"stm32f103xe\"" "MCU part number"
-    require_config_line "CONFIG_WANT_FLASH_OTA=y" "OTA support must be enabled"
-    require_config_line "CONFIG_WANT_SENSOR_CS1237=y" "CS1237 sensor support must be enabled"
-    require_config_line "CONFIG_WANT_SENSOR_LIS2DW12=y" "LIS2DW12 accelerometer support must be enabled"
-    require_config_line "CONFIG_FLASH_APP1_ADDRESS=0x08008000" "APP1 flash address"
-    require_config_line "CONFIG_FLASH_APP2_ADDRESS=0x08012000" "APP2 flash address"
-    require_config_line "CONFIG_FLASH_FACTORY_ADDRESS=0x0801C000" "factory flash address"
-    require_config_line "CONFIG_FLASH_OTA_DATA_ADDRESS=0x0801E000" "OTA metadata flash address"
+    if grep -q "^CONFIG_MACH_HC32F460=y$" "$CONFIG_FILE"; then
+        require_config_line "CONFIG_ANYCUBIC_K2P=y" "Kobra 2 Pro board"
+        require_config_line "CONFIG_WANT_SENSOR_LIS2DW12=y" "LIS2DW12 accelerometer support must be enabled"
+        require_config_line "CONFIG_HC32F460_SERIAL_PB7_PB6=y" "host serial port"
+        require_config_line "CONFIG_SERIAL_BAUD=576000" "serial baud rate"
+        require_config_line "CONFIG_CLOCK_FREQ=168000000" "clock set by the bootloader"
+        require_config_line "CONFIG_FLASH_APPLICATION_ADDRESS=0x008000" "application address"
+        require_config_line "CONFIG_FLASH_APP2_ADDRESS=0x12000" "staging flash address"
+        require_config_line "CONFIG_FLASH_OTA_DATA_ADDRESS=0x3E000" "OTA metadata flash address"
+        require_config_line "CONFIG_FLASH_SECTOR_SIZE=0x2000" "flash sector size"
+    else
+        require_config_line "CONFIG_MACH_STM32=y" "MCU architecture"
+        require_config_line "CONFIG_MACH_STM32F103=y" "MCU model"
+        require_config_line "CONFIG_MCU=\"stm32f103xe\"" "MCU part number"
+        require_config_line "CONFIG_WANT_FLASH_OTA=y" "OTA support must be enabled"
+        require_config_line "CONFIG_WANT_SENSOR_CS1237=y" "CS1237 sensor support must be enabled"
+        require_config_line "CONFIG_WANT_SENSOR_LIS2DW12=y" "LIS2DW12 accelerometer support must be enabled"
+        require_config_line "CONFIG_FLASH_APP1_ADDRESS=0x08008000" "APP1 flash address"
+        require_config_line "CONFIG_FLASH_APP2_ADDRESS=0x08012000" "APP2 flash address"
+        require_config_line "CONFIG_FLASH_FACTORY_ADDRESS=0x0801C000" "factory flash address"
+        require_config_line "CONFIG_FLASH_OTA_DATA_ADDRESS=0x0801E000" "OTA metadata flash address"
+    fi
 
     echo -e "${GREEN}✓ Config sanity checks passed${NC}"
 fi
@@ -219,7 +247,7 @@ PY
     then
         echo -e "${RED}✗ OTA protocol sanity check failed.${NC}"
         echo -e "${YELLOW}Your build does not contain required OTA commands/responses.${NC}"
-        echo -e "${YELLOW}Hint: regenerate config with:${NC} ./build.sh --board ks1 --clean"
+        echo -e "${YELLOW}Hint: regenerate config with:${NC} ./build.sh --board ks1|k2p"
         exit 1
     fi
     echo -e "${GREEN}✓ OTA protocol symbols verified${NC}"
@@ -352,7 +380,7 @@ PY
     echo "Output files:"
     ls -lh "out/${OUTPUT_NAME}.elf" "out/${OUTPUT_NAME}.bin"
     echo ""
-    echo "Flash the .bin file to your Kobra S1 MCU (application at ${APP_ADDRESS})"
+    echo "Flash the .bin file to the MCU of that board (application at ${APP_ADDRESS})"
 else
     echo -e "${RED}✗ Build failed!${NC}"
     exit 1

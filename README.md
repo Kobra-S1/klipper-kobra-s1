@@ -18,6 +18,7 @@ depend on the generous support from our
 
 
 This is a fork of klipper, adapted for Kobra K3 / KS1 and similar printers of the "K3" based family from Anycubic.
+It also builds the mainboard MCU firmware of the Kobra 2 Pro (**BETA**), see [Kobra 2 Pro mainboard MCU](#kobra-2-pro-mainboard-mcu-hc32f460-beta).
 
 Klippy changes:
 It has additional klippy extras modules added (ported from Anycubic's go-klipper) to support the CS1237 strain gauge for probing and LIS2DW12 for resonance measurements.
@@ -57,6 +58,29 @@ The result is `out/firmware_v<version>_<date>.bin`.
 your own, run `KCONFIG_CONFIG=<file> ./build.sh --clean`; it needs
 `CONFIG_WANT_FLASH_OTA=y`. The Anycubic changes apply only with that option,
 so every other board builds as with upstream Klipper.
+
+### Kobra 2 Pro mainboard MCU (HC32F460), BETA
+
+```bash
+./install-mcu-build-toolchain.sh
+./build.sh --board k2p
+```
+
+The result is `out/firmware_v<version>_<date>.bin`. A prebuilt image is in
+`mcu_build/K2P/`.
+
+> **BETA: the current build is untested on a real Kobra 2 Pro.**
+> - Only an early build of this port has run on a printer, flashed over SWD.
+> - MCU OTA flashing is unproven until a K2P owner confirms it. The early build
+>   did not update over OTA.
+> - Have an SWD debugger ready before you try it, in case it does not work as
+>   hoped. It is the only way back from an image that does not boot.
+
+The build has no hardware SPI. Use the `spi_software_*` pins for the
+accelerometers.
+
+`CONFIG_ANYCUBIC_K2P` selects this board. Without it, an HC32F460 build is
+upstream Klipper's.
 
 ### BTT Manta M8P V2 as mainboard
 
@@ -160,128 +184,24 @@ transfer, for example after a timeout. Only `Final state: finished` or
 - `--baud`: Serial communication speed (default: 576000)
 - `--firmware`: Path to the compiled firmware binary file
 
-### Example flash output of a KS1 nozzle_mcu flashing sequence
+### Kobra 2 Pro (BETA)
+
+> **OTA flashing of the Kobra 2 Pro is unproven on real hardware.** Do not try
+> it without an SWD debugger at hand to recover the board.
+
+Only the mainboard MCU takes the K2P image:
+
+```bash
+sudo systemctl stop klipper
+python3 mcu_ota_flasher.py --port <mainboard serial port> --firmware out/firmware_v<version>_<date>.bin
+```
+
+Powercycle the printer to apply the image. The script refuses an image
+built for a different MCU type.
+
+Note for users of older K2P alpha builds: A K2P image of this port from before v2.0.14 ignores an update, without an error, if the patch number of the new version is 0 or 255.
+
+### Example flash command to flash KS1 nozzle_mcu 
 ```bash
 biqu@bigtreetech-cb2:~/klipper$ python3 mcu_ota_flasher.py --firmware ./out/firmware_v2.0.10_20260706.bin --port /dev/ttyGS1
-
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-!!  WARNING - MCU / PRINTER FIRMWARE OTA FLASH - READ BEFORE PROCEEDING  !!
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-
-  This tool flashes new firmware directly onto the printer's MCU via the
-  Anycubic serial/OTA MCU protocol.
-
-  THIS CAN PERMANENTLY BRICK YOUR MCU / PRINTER MAINBOARD.
-
-  If the flash fails partway through, the new firmware build is incompatible
-  with this board, or the new firmware crashes/hangs the MCU, THE BOARD MAY
-  NO LONGER BOOT and could require an SWD/JTAG hardware debugger (and
-  opening/disassembling the printer) to recover it.
-
-  YOU are solely responsible for verifying the firmware you are about to
-  flash and that you understand what this script does
-  before running it.
-
-  USE THIS SCRIPT ENTIRELY AT YOUR OWN RISK. If it breaks your MCU or your
-  printer, that is your responsibility - don't cry about it, it's on you.
-
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-
-Type 'Yes' (exactly) to acknowledge and continue (anything else aborts): Yes
-
-
-=== Preparing Firmware ===
-File size: 37985 bytes
-CRC in firmware: 0x33DF3EED
-CRC calculated: 0x33DF3EED
-CRC verified
-
-Version from klipper.dict: 2.0.10
-Opening /dev/ttyGS1 at 576000 baud...
-
-=== Querying MCU dictionary ===
-WARNING: Identify attempt 1/10 made no progress, saw 1 ACK
-   Resyncing sequence counter to MCU-reported value 7
-Dictionary: 2764 bytes (70 chunks)
-==================================
-
-dict_vv2.0.10 loaded
-
-Continuing with seq=13 after dictionary query
-=== Startup Preflight ===
-MCU config state:
-   is_config=1 is_shutdown=0 crc=0x20934A55 move_count=1024
-
-MCU is already configured. Trying reset and reconnect...
-
-=== Querying MCU dictionary ===
-WARNING: Identify attempt 1/10 made no progress, saw 1 unrelated response
-Dictionary: 2764 bytes (70 chunks)
-==================================
-
-dict_vv2.0.10 loaded
-
-Reconnected after startup reset
-
-MCU config state:
-   is_config=0 is_shutdown=0 crc=0x00000000 move_count=0
-
-  -> allocate_oids (cmd_id=9, params=[1])
-  -> config_ota (cmd_id=61, params=[0])
-  -> finalize_config (crc=0x20934A55)
-
-  Verifying config via get_config...
-  Config state: is_config=1 is_shutdown=0 crc=0x20934A55
-Config sent
-
-MCU OTA state:
-   flag=0 version=2.0.10 CRC32=0x33DF3EED
-
-=== Starting OTA ===
-Version: 2.0.10
-CRC32: 0x33DF3EED
-Size: 37985 bytes
-
-Sending ota_start...
-Sending ota_erase...
-
-OTA Status: START (offset=0, err_code=0)
-Transfer: 100% (37985/37985)
-EOF reached at offset 37985, sending empty data for CRC check
-
-============================================================
-MCU CRC check:
-   Version: 2.0.10
-   CRC from FW: 0x33DF3EED
-   CRC calculated: 0x33DF3EED
-   CRC match - OTA data will be saved
-============================================================
-
-============================================================
-MCU saved OTA data successfully:
-   app_flag: 1 (2=APP_DOWNLOAD, will update on reboot)
-   Version: 2.0.10
-   CRC32: 0x33DF3EED
-   Offset: 37985 bytes (0x9461)
-============================================================
-
-OTA Status: FINISH (offset=37985, err_code=0)
-
-============================================================
-OTA complete - firmware staged successfully
-============================================================
-
-State is 'finished', exiting loop
-
-
-============================================================
-OTA update complete
-   Final state: finished
-   Final progress: 100.0%
-   Bytes transferred: 37985/37985
-============================================================
-
-OTA script complete.
-
-Reset the MCU manually to apply the staged firmware.
 ```

@@ -21,8 +21,13 @@ canboot_reset(uint64_t req_signature)
         // No bootloader
         return;
     uint32_t *bl_vectors = (uint32_t *)CONFIG_FLASH_BOOT_ADDRESS;
+    // With the bootloader at address 0 GCC takes these reads for out of
+    // bounds accesses of a NULL array
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Warray-bounds"
     uint64_t *boot_sig = (uint64_t *)(bl_vectors[1] - 9);
     uint64_t *req_sig = (uint64_t *)bl_vectors[0];
+#pragma GCC diagnostic pop
     if (boot_sig != (void*)ALIGN((size_t)boot_sig, 8)
         || *boot_sig != CANBOOT_SIGNATURE
         || req_sig != (void*)ALIGN((size_t)req_sig, 8))

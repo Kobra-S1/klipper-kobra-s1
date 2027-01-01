@@ -37,6 +37,19 @@ This document lists compatibility additions on branch `Kobra-S1-Dev`.
 - `src/stm32/flash_hal/stddef.h`
 - `src/stm32/flash_hal/stdint.h`
 
+### Kobra 2 Pro (HC32F460) support
+- Applies only with `CONFIG_ANYCUBIC_K2P` (`src/hc32f460/Kconfig`), which also
+  sets `CONFIG_WANT_FLASH_OTA`
+- `src/hc32f460/ota_k2p.c`, `ota_k2p.h`: flash layout rules, lazy sector erase,
+  image check before it is marked pending, `bootloader_query_entery`
+- `src/hc32f460/flash.c`, `flash.h`: staging and metadata flash access
+- `src/hc32f460/spi.c`: stub, only software SPI works
+- `src/hc32f460/serial.c`: USART3 on PB7/PB6
+- `src/otacmd.c`, `src/ota_data.c`: K2P hooks; the metadata flag word is
+  written last
+- `scripts/test-anycubic-ota.sh`: runs the OTA code of both boards on the host
+  against a flash model
+
 ### Debug/log helper files added with OTA bring-up
 - `src/stm32/Debug_serial.c`
 - `src/generic/Debug_serial_irq.c`

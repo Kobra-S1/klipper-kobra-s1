@@ -25,6 +25,8 @@ src-y += ../lib/hc32f460/driver/src/hc32f460_pwc.c
 src-$(CONFIG_WANT_ADC) += hc32f460/adc.c ../lib/hc32f460/driver/src/hc32f460_adc.c
 src-$(CONFIG_SERIAL) += hc32f460/serial.c generic/serial_irq.c ../lib/hc32f460/driver/src/hc32f460_usart.c
 src-$(CONFIG_WANT_HARD_PWM) += hc32f460/hard_pwm.c ../lib/hc32f460/driver/src/hc32f460_timera.c
+src-$(CONFIG_ANYCUBIC_K2P) += hc32f460/flash.c hc32f460/ota_k2p.c
+src-$(CONFIG_WANT_SPI) += hc32f460/spi.c
 src-y += generic/armcm_boot.c generic/armcm_irq.c generic/armcm_timer.c
 src-y += generic/armcm_reset.c generic/crc16_ccitt.c
 
