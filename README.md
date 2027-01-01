@@ -58,17 +58,33 @@ your own, run `KCONFIG_CONFIG=<file> ./build.sh --clean`; it needs
 `CONFIG_WANT_FLASH_OTA=y`. The Anycubic changes apply only with that option,
 so every other board builds as with upstream Klipper.
 
-### Linux MCU
+### BTT Manta M8P V2 as mainboard
 
-Build and flash. In `make menuconfig`, set `Micro-controller Architecture` to
-`Linux process`.
+For a printer whose mainboard is replaced by a Manta M8P V2 (STM32H723, on
+USB). Run this on the host the board is connected to:
 
 ```bash
-rm -f .config
-make menuconfig
-make clean
-make flash
+./btt-m8p-v2.sh all      # install the toolchain, build, flash
+./btt-m8p-v2.sh flash    # build and flash
 ```
+
+`flash` refuses while a print runs, and stops Klipper while it flashes. The
+firmware is linked for BTT's 128KiB SD card bootloader. Power the printer off
+and on afterwards, then check the `mcu` version: if it is still the old one,
+the board has no bootloader, so add `--no-bootloader`. `./btt-m8p-v2.sh --help`
+lists the options.
+
+### Linux MCU
+
+Run this on the Klipper host itself:
+
+```bash
+./linux-mcu.sh flash
+```
+
+It builds `klipper_mcu` from this tree, installs it and restarts the
+`klipper-mcu` service, which it sets up on the first run. It refuses while a
+print runs, and stops Klipper while it installs.
 
 ## MCU OTA Flashing
 

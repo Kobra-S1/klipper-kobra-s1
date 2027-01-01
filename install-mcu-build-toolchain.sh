@@ -39,7 +39,9 @@ sudo apt-get install -y \
     libusb-1.0-0-dev \
     python3-serial \
     gcc-arm-none-eabi \
-    binutils-arm-none-eabi
+    binutils-arm-none-eabi \
+    libnewlib-arm-none-eabi \
+    dfu-util
 
 echo -e "${GREEN}✓ System dependencies installed${NC}"
 echo ""
