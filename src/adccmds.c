@@ -12,8 +12,8 @@
 #include "sched.h" // DECL_TASK
 #include "trigger_analog.h" // trigger_analog_update
 
-// Anycubic images speak go-klipper's one-sample analog_in protocol, as the
-// stock firmware does; every other board uses the batched one.
+// Anycubic images speak go-klipper's one-sample analog_in protocol; every
+// other board uses the batched one.
 #define ADC_GO_KLIPPER_COMPAT CONFIG_WANT_FLASH_OTA
 
 #define BYTES_PER_SAMPLE 2
