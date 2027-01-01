@@ -22,7 +22,7 @@ It also builds the mainboard MCU firmware of the Kobra 2 Pro (**BETA**), see [Ko
 
 Klippy changes:
 It has additional klippy extras modules added (ported from Anycubic's go-klipper) to support the CS1237 strain gauge for probing and LIS2DW12 for resonance measurements.
-From MCU firmware v2.0.14 on, the image also carries Klipper's own LIS2DW driver. To use it, replace the `[lis2dw12]` section with `[lis2dw]`, set `accel_chip: lis2dw` in `[resonance_tester]` and drop the `rate` option.
+From MCU firmware v2.0.14 on, Klipper's own `lis2dw` module can be used instead of Anycubic's `lis2dw12`, see [Accelerometer](#optional-accelerometer-alternative-klippers-lis2dw-instead-of-lis2dw12).
 The klippy part is compatible with the (pretty ancient) V1.4.0 MCU firmware, so it's possible to run klippy with this old MCU firmware, but you will get WARNINGS regarding missing commands in the MCU from klippy at startup. This has not been tested since the last merge of upstream Klipper.
 
 MCU changes:
@@ -35,6 +35,117 @@ I ported also the OTA part, so it's possible to flash via the Anycubic MCU OTA m
 So the MCU can be used with vanilla-klipper as well with the ancient GO-Klipper, however some sacrifices had to be made to make that possible, see KOBRA_COMPATIBILITY_PATCHES.md.
 
 The folder mcu_build/ contains a kobra compatible MCU build for reference.
+
+## Optional: Accelerometer alternative: Klipper's `lis2dw` instead of `lis2dw12`
+
+You can now use Klipper's native `lis2dw` module instead of Anycubic's
+`lis2dw12` module. `lis2dw12` keeps working, so the change is optional.
+
+**You must flash the custom MCU firmware from this repository (v2.0.14 or newer)
+first.** The stock MCU firmware of the Anycubic KS1, K3, K3M and K2P supports
+only `lis2dw12`, not `lis2dw`. Flash the MCU the sensor is wired to:
+
+| Printer | Toolhead sensor | Bed sensor | Flash |
+|---|---|---|---|
+| KS1, KS1M | `nozzle_mcu` | none | `nozzle_mcu` |
+| K3 | `nozzle_mcu` | `mcu` | `nozzle_mcu`, and `mcu` for the bed sensor |
+| K2P | `mcu` | `mcu` | `mcu` ([BETA](#kobra-2-pro-mainboard-mcu-hc32f460-beta)) |
+
+The K3M build is not verified, so keep `lis2dw12` there.
+
+In `printer.cfg`:
+
+1. Rename `[lis2dw12]` to `[lis2dw]`, and `[lis2dw12 bed]` to `[lis2dw bed]`.
+2. Remove `rate`, and `backup_axes_map` if present. Klipper stops with a config
+   error on both.
+3. Change the chip names in `[resonance_tester]`.
+4. Change any macro that names `lis2dw12`.
+
+Keep your pin lines (`spi_bus` or `spi_software_*`), `axes_map` and all other
+options. The examples show only the lines that matter. Lines starting with `#`
+are the old ones.
+
+<details>
+<summary>KS1 / KS1M, one sensor on the toolhead</summary>
+
+```ini
+#[lis2dw12]
+[lis2dw]
+cs_pin: nozzle_mcu:PB12
+spi_software_sclk_pin: nozzle_mcu:PB13
+spi_software_mosi_pin: nozzle_mcu:PB15
+spi_software_miso_pin: nozzle_mcu:PB14
+#rate: 400
+axes_map: x,z,y
+
+[resonance_tester]
+#accel_chip: lis2dw12
+accel_chip: lis2dw
+```
+
+</details>
+
+<details>
+<summary>K3, toolhead and bed sensor</summary>
+
+```ini
+#[lis2dw12]
+[lis2dw]
+cs_pin: nozzle_mcu:PB12
+spi_software_sclk_pin: nozzle_mcu:PB13
+spi_software_mosi_pin: nozzle_mcu:PB15
+spi_software_miso_pin: nozzle_mcu:PB14
+#rate: 400
+axes_map: x,y,z
+
+#[lis2dw12 bed]
+[lis2dw bed]
+cs_pin: PA15
+spi_software_sclk_pin: PC10
+spi_software_mosi_pin: PC12
+spi_software_miso_pin: PC11
+#rate: 400
+axes_map: y,x,z
+
+[resonance_tester]
+#accel_chip_x: lis2dw12
+#accel_chip_y: lis2dw12 bed
+accel_chip_x: lis2dw
+accel_chip_y: lis2dw bed
+```
+
+</details>
+
+<details>
+<summary>K2P, toolhead and bed sensor (untested)</summary>
+
+```ini
+#[lis2dw12]
+[lis2dw]
+cs_pin: PB12
+spi_software_sclk_pin: PB13
+spi_software_mosi_pin: PB15
+spi_software_miso_pin: PB14
+#rate: 400
+axes_map: z,x,y
+
+#[lis2dw12 bed]
+[lis2dw bed]
+cs_pin: PD2
+spi_software_sclk_pin: PC12
+spi_software_mosi_pin: PC10
+spi_software_miso_pin: PC11
+#rate: 400
+axes_map: x,y,z
+
+[resonance_tester]
+#accel_chip_x: lis2dw12
+#accel_chip_y: lis2dw12 bed
+accel_chip_x: lis2dw
+accel_chip_y: lis2dw bed
+```
+
+</details>
 
 ## Build firmware
 
