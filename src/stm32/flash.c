@@ -31,18 +31,18 @@ int flash_write_page(struct flash_config *info,uint32_t addr,
         return -1;
     (void)data;
     (void)len;
-		
-    // /* Unlock EFM. */ 
+
+    // /* Unlock EFM. */
     HAL_FLASH_Unlock();// EFM_Unlock();
-    
+
     // /* Enable flash. */
     // EFM_FlashCmd(Enable);
     // /* Wait flash ready. */
     // while(EFM_GetFlagStatus(EFM_FLAG_RDY) == 0){}
 
-	// if (info->force_erase)
+    // if (info->force_erase)
     //     flash_erase(info,pageaddr);
-		 
+
     // res = EFM_SequenceProgram(addr,len,data);
 
     HAL_FLASH_Lock();// EFM_Lock();
@@ -53,7 +53,7 @@ int flash_read_page(struct flash_config *info,uint32_t addr,
                     uint8_t *data,uint32_t len){
     if (_flash_check_range(info,addr))
         return -1;
-    
+
     return 0;
 }
 
@@ -61,16 +61,16 @@ int flash_write_byte(struct flash_config *info,uint32_t addr,uint32_t data){
     int res = -1;
     if (_flash_check_range(info,addr))
         return -1;
-	// if (info->force_erase)
+    // if (info->force_erase)
     //     flash_erase(info,pageaddr);
-    // /* Unlock EFM. */ 
-    HAL_FLASH_Unlock();// EFM_Unlock(); 
- 
+    // /* Unlock EFM. */
+    HAL_FLASH_Unlock();// EFM_Unlock();
+
     res = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD,addr,data);
 
     HAL_FLASH_Lock();// EFM_Lock();
 //   udelay(1000);
-//    Debug_sendf("%x,%x\n",pageaddr,data);		
+//    Debug_sendf("%x,%x\n",pageaddr,data);
     if(res != HAL_OK){
         return -1;
     }
@@ -92,11 +92,11 @@ int flash_erase(struct flash_config *info,uint32_t addr){
         return -1;
     uint32_t PageError = 0;
     HAL_StatusTypeDef status = HAL_OK;
-	FLASH_EraseInitTypeDef pEraseInit;
-    // /* Unlock EFM. */ 
+    FLASH_EraseInitTypeDef pEraseInit;
+    // /* Unlock EFM. */
     //Debug_sendf("flash_erase\n");
-    HAL_FLASH_Unlock();// EFM_Unlock();   
-    /* Get the sector where start the user flash area */    
+    HAL_FLASH_Unlock();// EFM_Unlock();
+    /* Get the sector where start the user flash area */
     pEraseInit.TypeErase = FLASH_TYPEERASE_PAGES;
     pEraseInit.PageAddress = addr;
     pEraseInit.Banks = FLASH_BANK_1;

@@ -223,7 +223,8 @@ class LIS2DW12:
         z_pos, z_scale = self.axes_map[2]
 
         try:
-            time_base, chip_base, inv_freq = self.clock_sync.get_time_translation()
+            time_base, chip_base, inv_freq = (
+                self.clock_sync.get_time_translation())
         except ZeroDivisionError:
             raise self.printer.command_error(
                 "LIS2DW12: Clock synchronization not ready. "
@@ -303,7 +304,8 @@ class LIS2DW12:
 
         # Update limit count tracking
         buffered = params.get("buffered", 0)
-        limit_count = ((self.last_limit_count & (~0xFFFF)) | params["limit_count"])
+        limit_count = ((self.last_limit_count & (~0xFFFF))
+                       | params["limit_count"])
         if limit_count < self.last_limit_count:
             limit_count += 0x10000
         self.last_limit_count = limit_count

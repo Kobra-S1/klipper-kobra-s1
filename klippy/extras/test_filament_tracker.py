@@ -629,7 +629,7 @@ class MotionDetectionGpioTest(unittest.TestCase):
         self.assertIn('idle_timeout:idle', printer.event_handlers)
 
     def test_motion_detection_not_registered_without_extruder(self):
-        """Without extruder config, no motion detection events are registered."""
+        """Without extruder config, no motion events are registered."""
         printer = FakePrinter(signal_type="gpio")
         config = FakeConfig(printer, {
             "signal_type": "gpio",
@@ -677,7 +677,7 @@ class MotionDetectionGpioTest(unittest.TestCase):
         self.assertTrue(ft.runout_helper.filament_present)
 
     def test_presence_absent_still_signals_runout_with_motion_enabled(self):
-        """Physical filament removal signals RunoutHelper even with motion on."""
+        """Physical filament removal signals RunoutHelper despite motion on."""
         ft, printer = self._make_tracker(detect_pin_is_switch=True)
         self._fire_ready(printer)
         _, gpio_cb = printer.buttons.callbacks[0]
@@ -691,7 +691,7 @@ class MotionDetectionGpioTest(unittest.TestCase):
         self.assertFalse(ft.runout_helper.filament_present)
 
     def test_presence_present_does_not_signal_runout_helper_with_motion(self):
-        """With motion detection on, presence→present doesn't tell RunoutHelper."""
+        """With motion detection on, presence→present skips RunoutHelper."""
         ft, printer = self._make_tracker(detect_pin_is_switch=True)
         self._fire_ready(printer)
         _, gpio_cb = printer.buttons.callbacks[0]
@@ -874,7 +874,7 @@ class AreBothChannelsOpenGpioTest(unittest.TestCase):
         })
 
     def test_both_open_returns_true(self):
-        """Both channels open (state_bits=0) → are_both_channels_open is True."""
+        """Both channels open (state_bits=0) → both-open check is True."""
         ft = tracker.FilamentTracker(self.config)
         gpio_cb = self.printer.buttons.callbacks[0][1]
         # First give an edge so filament_present is latched

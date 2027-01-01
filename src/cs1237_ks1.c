@@ -91,7 +91,8 @@ void cs1237_exti_interrupt_enable(void)
 }
 uint8_t cs1237_exti_flag_get(void)
 {
-    if( RESET != ((*(volatile uint32_t *)(uint32_t)(0x40010414)) & ((uint32_t)1 << 6)))
+    if( RESET != ((*(volatile uint32_t *)(uint32_t)(0x40010414))
+                  & ((uint32_t)1 << 6)))
         return SET;
     else
         return RESET;
@@ -104,7 +105,7 @@ void cs1237_exti_flag_clear(void)
 
 void CS1237_EXTI_IRQHandler(void)
 {
-    
+
     if(RESET != cs1237_exti_flag_get())
     {
         sched_wake_task(&cs1237_wake);
@@ -127,13 +128,13 @@ void cs1237_exti_init(void)
     *(volatile uint32_t *)(uint32_t)(0x4001040C) = (uint32_t)1<<6;
     cs1237_exti_flag_clear();//clean flag 清标志
     armcm_enable_irq(CS1237_EXTI_IRQHandler, EXTI9_5_IRQn, 5);
-    
+
 }
 DECL_INIT(cs1237_exti_init);
 
 /*one clk*/
 void cs1237_oneclk(void)
-{  
+{
     irq_disable();
     gpio_out_write(cs_sclk,1);
     cs1237_delay_no_irq(cs1237_get_time(), MIN_PULSE_TIME);
@@ -144,14 +145,16 @@ void cs1237_oneclk(void)
 /*read reg*/
 uint8_t cs1237_read_reg(void)
 {
-    
+
     for(uint8_t i = 0;i<29;i++) //1-29th CLK
     {
         cs1237_oneclk();
-    }  
+    }
 
     gpio_out_reset(cs_dat,0);
-    uint8_t read_cmd = 0xAC;    //0X56:read cmd;Because there are only 7 clocks, move one digit to the left
+    // 0X56:read cmd;Because there are only 7 clocks, move one digit to the
+    // left
+    uint8_t read_cmd = 0xAC;
     for(uint8_t i = 0;i<7;i++) //30th ~36th
     {
         if(read_cmd & 0x80)
@@ -192,9 +195,11 @@ void cs1237_write_reg(struct cs1237_sensor *cs)
     }
 
     gpio_out_reset(cs_dat,0);
-    write_cmd = 0xCA;    //0X65:write cmd。Because there are only 7 clocks, move one digit to the left
+    // 0X65:write cmd。Because there are only 7 clocks, move one digit to the
+    // left
+    write_cmd = 0xCA;
     //30th ~36th
-    for(uint8_t i = 0;i<7;i++) 
+    for(uint8_t i = 0;i<7;i++)
     {
         if(write_cmd & 0x80)
             gpio_out_write(cs_dat,1);
@@ -207,7 +212,7 @@ void cs1237_write_reg(struct cs1237_sensor *cs)
     cs1237_oneclk();
     // write data 38th ~ 45th
     for(uint8_t i=0;i<8;i++) //38th ~45th
-    {        
+    {
         if(data & 0x80)
             gpio_out_write(cs_dat,1);
         else
@@ -240,7 +245,7 @@ int32_t cs1237_read_adc(void)
     }
 
     for(uint8_t i = 0;i<3;i++) //25th ~27th
-    {       
+    {
         cs1237_oneclk();
     }
     irq_disable();
@@ -266,9 +271,9 @@ command_config_cs1237(uint32_t *args)
 
     level_out = gpio_out_setup(args[1],0);      //level out pin
     cs_dat = gpio_out_setup(args[2], -1);       //cs1237 wrtie pin
-    cs_dat_in = gpio_in_setup(args[2], -1);     //cs1237 read pin   
+    cs_dat_in = gpio_in_setup(args[2], -1);     //cs1237 read pin
     cs_sclk = gpio_out_setup(args[3], 0);       //cs1237 clk pin
- 
+
     cs->speed = args[4];             //cs1237 config(adc speed)
     cs->sensitivity = args[5];       //cs1237 trigger threshold
     cs1237_write_reg(cs);
@@ -276,10 +281,12 @@ command_config_cs1237(uint32_t *args)
     cs->timer.func = cs1237_report_event;
     // Sensor starts disabled — host must send enable_cs1237 to activate
     cs1237_exti_interrupt_disable();
-    Debug_sendf("config_cs1237 oid=%d sensitivity=%d\n", args[0], cs->sensitivity);
+    Debug_sendf("config_cs1237 oid=%d sensitivity=%d\n", args[0],
+                cs->sensitivity);
 }
-DECL_COMMAND(command_config_cs1237, "config_cs1237 oid=%c level_pin=%u dout_pin=%u" \
-                                    " sclk_pin=%u register=%u sensitivity=%i");
+DECL_COMMAND(command_config_cs1237,
+             "config_cs1237 oid=%c level_pin=%u dout_pin=%u"
+             " sclk_pin=%u register=%u sensitivity=%i");
 
 void command_checkself_cs1237(uint32_t *args)
 {
@@ -343,11 +350,12 @@ command_reset_cs1237(uint32_t *args)
 }
 DECL_COMMAND(command_reset_cs1237, "reset_cs1237 oid=%c count=%c");
 
-void 
+void
 command_query_cs1237_diff(uint32_t *args)
 {
     struct cs1237_sensor *cs = oid_lookup(args[0],command_config_cs1237);
-    sendf("cs1237_diff oid=%c diff=%i raw=%i",args[0],cs1237_abs(cs->adc_diff),cs->avr_adc32);
+    sendf("cs1237_diff oid=%c diff=%i raw=%i",args[0],
+          cs1237_abs(cs->adc_diff),cs->avr_adc32);
 }
 DECL_COMMAND(command_query_cs1237_diff, "query_cs1237_diff oid=%c");
 
@@ -413,21 +421,23 @@ void command_start_cs1237_report(uint32_t *args)
     }
 
 }
-DECL_COMMAND(command_start_cs1237_report, "start_cs1237_report oid=%c enable=%c ticks=%i print_state=%c sensitivity=%i");
+DECL_COMMAND(command_start_cs1237_report,
+             "start_cs1237_report oid=%c enable=%c ticks=%i"
+             " print_state=%c sensitivity=%i");
 
 void average_filter(struct cs1237_sensor *cs)
 {
-     #define  NUM  50  
+     #define  NUM  50
      int32_t  sum_adc = 0;
-     static   int32_t  avr_buf[NUM]; 
+     static   int32_t  avr_buf[NUM];
 
      for(uint8_t i = 0;i<NUM-1;i++)
      {
          avr_buf[i] = avr_buf[i+1];
          sum_adc += avr_buf[i];
      }
-     avr_buf[NUM-1] = (int32_t)cs->adc32; 
-     sum_adc += avr_buf[NUM-1]; 
+     avr_buf[NUM-1] = (int32_t)cs->adc32;
+     sum_adc += avr_buf[NUM-1];
      cs->avr_adc32 = sum_adc/NUM;
 
 }
@@ -440,8 +450,9 @@ void cs1237_report_task(void)
     struct cs1237_sensor *cs;
     foreach_oid(oid, cs, command_config_cs1237)
     {
-       sendf("cs1237_state oid=%c adc=%i raw=%i state=%c",oid,cs->avr_adc32,cs->adc32,0); 
-    }    
+       sendf("cs1237_state oid=%c adc=%i raw=%i state=%c",
+             oid,cs->avr_adc32,cs->adc32,0);
+    }
 }
 DECL_TASK(cs1237_report_task);
 
@@ -495,7 +506,7 @@ void cs1237_task(void)
                     cs->homing_flag = 0;
                     cs->adc_diff = cs->homing_adc - cs->adc32;
                 }
-            }       
+            }
         } else{
             if(cs->last_trig) {
                 gpio_out_reset(level_out,0);
@@ -503,6 +514,6 @@ void cs1237_task(void)
             }
         }
     }
- 
-}   
+
+}
 DECL_TASK(cs1237_task);

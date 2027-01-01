@@ -6,8 +6,10 @@
 // and returned:
 //   - pcba_data flag=%u data=%*s
 //
-// The original proprietary behavior is not available, so this is a dummy implementation.
-// It keeps a small stateful shim that preserves the protocol surface expected by
+// The original proprietary behavior is not available, so this is a dummy
+// implementation.
+// It keeps a small stateful shim that preserves the protocol surface
+// expected by
 // host-side code.
 //
 // Copyright (C) 2026
@@ -37,6 +39,7 @@ DECL_COMMAND(command_pcba_write, "pcba_write flag=%c data=%*s");
 void
 command_pcba_read(uint32_t *args)
 {
-    sendf("pcba_data flag=%u data=%*s", (uint32_t)pcba_flag, pcba_len, pcba_data);
+    sendf("pcba_data flag=%u data=%*s", (uint32_t)pcba_flag, pcba_len,
+          pcba_data);
 }
 DECL_COMMAND(command_pcba_read, "pcba_read");

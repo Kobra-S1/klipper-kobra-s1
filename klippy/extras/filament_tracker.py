@@ -52,7 +52,8 @@ class FilamentTrackerStatus:
 
     Attributes:
         filament_distance: Cumulative filament travel in mm as measured
-            by the encoder (encoder_pulse / edges_per_pulse × length_per_pulse).  Stays
+            by the encoder (encoder_pulse / edges_per_pulse × length_per_pulse).
+            Stays
             0.0 when length_per_pulse is not configured.
         filament_present: 1 when filament is detected, 0 when absent.
         encoder_pulse: Total rising/falling edge count from the
@@ -122,8 +123,10 @@ class FilamentTracker:
         self.last_pos_map = {}
         self.callback = None
 
-        self.safe_unwind_len = config.getfloat("safe_unwind_len", 100., above=0.)
-        self.length_per_pulse = config.getfloat("length_per_pulse", 0., above=0.)
+        self.safe_unwind_len = config.getfloat(
+            "safe_unwind_len", 100., above=0.)
+        self.length_per_pulse = config.getfloat(
+            "length_per_pulse", 0., above=0.)
         # encoder_pulse counts edges (rising and falling). length_per_pulse is
         # the length of one full pulse when edges_per_pulse is 2 (measured on a
         # Kobra S1 RDM encoder over ADC: the distance came out at 2.04x the
@@ -179,7 +182,8 @@ class FilamentTracker:
         self.detect_pin = config.get("tracker_detect_pin")
         self.encoder_pin = config.get("tracker_encoder_pin")
         if not self.detect_pin or not self.encoder_pin:
-            raise config.error("tracker_detect_pin and tracker_encoder_pin are required")
+            raise config.error(
+                "tracker_detect_pin and tracker_encoder_pin are required")
 
         if self.signal_type == "adc":
             ppins = self.printer.lookup_object("pins")
@@ -298,7 +302,7 @@ class FilamentTracker:
         return self.tracker_status.filament_distance - self.last_pos_map[label]
 
     def _get_status(self, eventtime=0.):
-        """Return a dict of the tracker's current state for Klipper status queries.
+        """Return the tracker's current state for Klipper status queries.
 
         Merges tracker-specific fields with RunoutHelper fields
         (``filament_detected``, ``enabled``) for full compatibility with
@@ -359,7 +363,8 @@ class FilamentTracker:
             self.runout_helper.note_filament_present(eventtime, True)
 
     def _trace_enabled(self, present_int):
-        """Log a filament presence transition (only bound when debug_trace is on)."""
+        """Log a filament presence change (bound only when debug_trace is on)
+            """
         logging.info(
             "filament_tracker [%s]: filament %s"
             " (pulses=%d, last_edge=%.3f, timeout=%.1f)",
@@ -372,12 +377,12 @@ class FilamentTracker:
 
     # ADC path
     def _detect_adc_samples(self, samples):
-        """ADC callback (list of (time, value) per report) for the detect pin."""
+        """ADC callback for the detect pin: list of (time, value) per report."""
         for read_time, read_value in samples:
             self._detect_adc_handler(read_time, read_value)
 
     def _encoder_adc_samples(self, samples):
-        """ADC callback (list of (time, value) per report) for the encoder pin."""
+        """ADC callback for the encoder pin: (time, value) list per report."""
         for read_time, read_value in samples:
             self._encoder_adc_handler(read_time, read_value)
 
@@ -541,7 +546,7 @@ class FilamentTracker:
         return self._extruder.find_past_position(print_time)
 
     def _update_filament_runout_pos(self, eventtime=None):
-        """Reset the runout window to current extruder pos + detection_length."""
+        """Reset the runout window to extruder position + detection_length."""
         if eventtime is None:
             eventtime = self.reactor.monotonic()
         self._filament_runout_pos = (
@@ -559,10 +564,9 @@ class FilamentTracker:
         return eventtime + CHECK_RUNOUT_TIMEOUT
 
 def load_config_filament_tracker(config):
-    """Klipper config loader entry point for bare [filament_tracker] sections."""
+    """Klipper config loader for bare [filament_tracker] sections."""
     return FilamentTracker(config)
 
 def load_config_prefix(config):
     """Klipper config loader for named [filament_tracker <name>] sections."""
     return FilamentTracker(config)
-
