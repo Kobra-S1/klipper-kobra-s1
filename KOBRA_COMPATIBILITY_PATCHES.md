@@ -1,6 +1,6 @@
 # Kobra Compatibility Patches
 
-This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
+This document lists compatibility additions on branch `Kobra-S1-Dev`.
 
 ## 1) Added Modules (Anycubic / Kobra)
 
@@ -65,6 +65,9 @@ This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
 
 ## 2) Vanilla Klipper Files Patched for go-klipper Compatibility
 
+Each change in this section applies only to Anycubic builds
+(`CONFIG_WANT_FLASH_OTA`). Every other board behaves as upstream Klipper.
+
 ### `src/adccmds.c`
 - Patched command behavior/signature:
   - go-klipper expected command:  
@@ -78,8 +81,8 @@ This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
     `analog_in_state oid=%c next_clock=%u values=%*s`
 - Switch control:
   - file-local define `ADC_GO_KLIPPER_COMPAT`
-  - default: `1` (go-klipper mode active)
-  - set to `0` for original vanilla behavior
+  - follows `CONFIG_WANT_FLASH_OTA`: go-klipper mode on Anycubic builds,
+    original vanilla behavior on every other board
 - Transparency:
   - **Not fully transparent** (protocol behavior differs by define)
 

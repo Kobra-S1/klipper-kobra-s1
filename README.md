@@ -17,12 +17,12 @@ depend on the generous support from our
 [sponsors](https://www.klipper3d.org/Sponsors.html).
 
 
-This is a fork of klipper, adapter for Kobra K3 / KS1 and similar printers of the "K3" based family from Anycubic.
+This is a fork of klipper, adapted for Kobra K3 / KS1 and similar printers of the "K3" based family from Anycubic.
 
 Klippy changes:
 It has additional klippy extras modules added (ported from Anycubic's go-klipper) to support the CS1237 strain gauge for probing and LIS2DW12 for resonance measurements.
 From MCU firmware v2.0.14 on, the image also carries Klipper's own LIS2DW driver. To use it, replace the `[lis2dw12]` section with `[lis2dw]`, set `accel_chip: lis2dw` in `[resonance_tester]` and drop the `rate` option.
-The klippy part is compatible with the (pretty ancient) V1.4.0 MCU firmware, so it's possible to run klippy with this old MCU firmware, but you will get WARNINGS regarding missing commands in the MCU from klippy at startup.
+The klippy part is compatible with the (pretty ancient) V1.4.0 MCU firmware, so it's possible to run klippy with this old MCU firmware, but you will get WARNINGS regarding missing commands in the MCU from klippy at startup. This has not been tested since the last merge of upstream Klipper.
 
 MCU changes:
 The Anycubic released MCU parts were also backported by me, so MCU can also rebuild to new/current klipper base (to get rid of the warnings) and still have support for the Anycubic sensors.
@@ -90,19 +90,19 @@ print runs, and stops Klipper while it installs.
 
 The `mcu_ota_flasher.py` script allows you to flash the MCU firmware on the printer via Anycubic's proprietary over-the-air (OTA) protocol.
 
-It implements the Anycubic MCU OTA mechanism to transfer the build MCU binary to the MCU / Toolhead MCU.
+It implements the Anycubic MCU OTA mechanism to transfer the built MCU binary to the MCU / Toolhead MCU.
 
 Anycubic is not using Katapult bootloader by default, but a proprietary one.
 
-Anycubic's MCU OTA code writes the new MCU data first into a passive flash section and validates the MCU CRC (to detect transfer issues, it does NOT validate if the MCU you send is guaranteed compatible/valid, only that the binary was transferred okay via serial line and it contains the AC propitary CRC at the end is checked).
+Anycubic's MCU OTA code writes the new MCU data first into a passive flash section and validates the MCU CRC (to detect transfer issues, it does NOT validate if the MCU you send is guaranteed compatible/valid, only that the binary was transferred okay via serial line and it contains the AC proprietary CRC at the end is checked).
 
-If that looks good it will then at next reset/powercyle copy the MCU code from the passive to the active flash bank and execute it.
+If that looks good it will then at next reset/power cycle copy the MCU code from the passive to the active flash bank and execute it.
 
 ### ⚠️ Warning
 - **Ensure nothing is using the MCU when trying to flash, stop klipper service first** before flashing via OTA
 
 - **Ensure you are trying to flash the right binary which is compatible to your MCU** - If you flash a MCU which crashes, the OTA thread can't run either -> Softbricked MCU, requires recovery flashing via hardware SWD interface/programmer hardware.
-- **Do not interrupt the flashing process** - a failed transfer/flash try should be handled by the CRC check and MCU will just start with the old MCU code. But you never now, still better to not interrupt
+- **Do not interrupt the flashing process** - a failed transfer/flash try should be handled by the CRC check and MCU will just start with the old MCU code. But you never know, still better to not interrupt
 - **Use this method only if you understand the risks** - consider using traditional JTAG/SWD flashing as a safer alternative if available
 
 - **Sometimes script can't connect/initialize properly to the MCU** - If that happens, you need to reset the MCU first. On KS1 this can be done via ssh into the KS1 remote shell and execute:
@@ -118,10 +118,10 @@ This will reset both MCUs. Then try again to execute the flash script.
 
 If you have a K3, no such GPIO is known, but at least for the toolhead MCU you can just shortly unplug and re-plug the USB-C style connector at the toolhead to reset the MCU.
 
-If you want to immediatly get the MCUs to transfer the new flashed image from passive to active bank, you can use again the above mentioned reset sequence.
-Give after the reset (or a power-cycle) the MCUs a few seconds time, so they can finish the flash copy. If that happens with the main MCU, than you have bad luck, maybe just retry then by power cycling the printer or use the flashing option via go-klipper itself:
+If you want to immediately get the MCUs to transfer the new flashed image from passive to active bank, you can use again the above mentioned reset sequence.
+Give after the reset (or a power-cycle) the MCUs a few seconds time, so they can finish the flash copy. If that happens with the main MCU, then you have bad luck, maybe just retry then by power cycling the printer or use the flashing option via go-klipper itself:
 
-Alternativ Go-Klipper MCU flashing method (requires rinkhals or equivalent installed on the printer):
+Alternative Go-Klipper MCU flashing method (requires rinkhals or equivalent installed on the printer):
 
 Copy the binary to the userdata partition on the printer.
 
@@ -150,6 +150,10 @@ python3 mcu_ota_flasher.py --port /dev/ttyGS1 --firmware out/firmware_v<version>
 
 The script asks you to type `Yes` each time. Reset the MCUs afterwards to apply
 the image (see above).
+
+The script also prints `OTA update complete` when the MCU never confirmed the
+transfer, for example after a timeout. Only `Final state: finished` or
+`Final state: restarted` means success.
 
 **Parameters:**
 - `--port`: Serial port connected to the MCU (e.g., `/dev/ttyGS0`)
