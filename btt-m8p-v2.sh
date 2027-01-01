@@ -55,6 +55,34 @@ build() { # FLASH_START_SYMBOL
     "${MAKE[@]}" "-j$(nproc)"
 }
 
+in_dfu_mode() {
+    grep -q "$DFU_ID" <<< "$(lsusb)"
+}
+
+wait_for_dfu_mode() {
+    local _
+    for _ in {1..20}; do
+        ! in_dfu_mode || return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# Succeeds if the image was written. dfu-util exits with an error when the board
+# restarts before answering its last status request, after a complete write.
+write_image() { # DEVICE
+    local output written=no
+    output="$(mktemp)"
+    if "${MAKE[@]}" flash "FLASH_DEVICE=$1" 2>&1 | tee "$output"; then
+        written=yes
+    elif grep -q 'File downloaded successfully' "$output"; then
+        log "the image is written; the dfu-util error above is from the restart"
+        written=yes
+    fi
+    rm -f "$output"
+    [[ $written == yes ]]
+}
+
 find_device() {
     local boards=()
     shopt -s nullglob
@@ -65,7 +93,7 @@ find_device() {
         echo "${boards[0]}"
     elif [[ ${#boards[@]} -gt 1 ]]; then
         die "several boards found, pick one with --device: ${boards[*]}"
-    elif grep -q "$DFU_ID" <<< "$(lsusb)"; then
+    elif in_dfu_mode; then
         echo "$DFU_ID"
     else
         die "no $SERIAL_GLOB in $SERIAL_BY_ID_DIR and no board in DFU mode." \
@@ -74,12 +102,23 @@ find_device() {
 }
 
 flash() { # DEVICE_OR_EMPTY
-    local device="$1"
+    local device="$1" was_in_dfu=no
     refuse_while_printing
     [[ -n $device ]] || device="$(find_device)"
     stop_klipper_until_exit # it holds the serial port
+    ! in_dfu_mode || was_in_dfu=yes
     log "flashing $device"
-    "${MAKE[@]}" flash "FLASH_DEVICE=$device"
+    if write_image "$device"; then
+        return
+    fi
+    # Klipper's scripts/flash_usb.py asks the board over serial to enter DFU
+    # mode and can run dfu-util before the DFU device has appeared. Only a
+    # board that entered it just now is safe to take for the one asked.
+    if [[ $was_in_dfu == yes ]] || ! wait_for_dfu_mode; then
+        die "flashing failed"
+    fi
+    log "the board is in DFU mode now; flashing it again"
+    write_image "$DFU_ID" || die "flashing failed"
 }
 
 report_flashed() {

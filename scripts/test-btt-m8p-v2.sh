@@ -32,7 +32,24 @@ stub make "case \"\$*\" in
   *olddefconfig*) exec '$real_make' \"\$@\" ;;
 esac
 echo \"make \$*\" >> '$calls'
-case \"\$*\" in *flash*) exit \"\${STUB_FLASH_EXIT:-0}\" ;; esac"
+if [[ -n \${STUB_LEAVE_ERROR:-} && \"\$*\" == *flash* ]]; then
+  # What dfu-util prints on a real H723 when the write worked and the board
+  # restarted before it could answer.
+  echo 'File downloaded successfully'
+  echo 'dfu-util: Error during download get_status'
+  exit 1
+fi
+case \"\$*\" in
+  *FLASH_DEVICE=0483:df11) exit \"\${STUB_FLASH_EXIT:-0}\" ;;
+  *flash*)
+    # Like a real board: asked over serial, it drops into DFU mode too late
+    # for the flasher, which then finds nothing to write to.
+    if [[ -n \${STUB_LATE_DFU:-} ]]; then
+      echo 'ID 0483:df11' > '$work/dfu'
+      exit 1
+    fi
+    exit \"\${STUB_FLASH_EXIT:-0}\" ;;
+esac"
 stub sudo 'exec "$@"'
 stub systemctl "case \"\$1\" in
   is-active) exit \"\${STUB_KLIPPER_INACTIVE:-0}\" ;;
@@ -41,7 +58,8 @@ esac"
 # shellcheck disable=SC2016 # the stub expands this when it runs
 stub curl 'echo "{\"result\": {\"status\": {\"print_stats\": {\"state\": \"${STUB_PRINT_STATE:-standby}\"}}}}"'
 # shellcheck disable=SC2016 # the stub expands this when it runs
-stub lsusb 'echo "${STUB_LSUSB:-}"'
+stub lsusb "cat '$work/dfu' 2> /dev/null; echo \"\${STUB_LSUSB:-}\""
+stub sleep ':'
 stub arm-none-eabi-gcc 'exit 0'
 printf '#!/usr/bin/env bash\necho install >> "%s"\n' "$calls" \
     > "$tree/install-mcu-build-toolchain.sh"
@@ -63,6 +81,7 @@ boards() { # NAME... - the serial devices that are plugged in
 
 run() { # ARGS... - runs the script; sets $status
     : > "$calls"
+    rm -f "$work/dfu"
     status=0
     PATH="$bin:$PATH" SERIAL_BY_ID_DIR="$serial" "$tree/btt-m8p-v2.sh" "$@" \
         > "$output" 2>&1 || status=$?
@@ -103,6 +122,23 @@ STUB_FLASH_EXIT=1 run flash
 [[ $status != 0 ]] || fail "a failed flash exited 0"
 expect_calls 'make clean' 'make' 'systemctl stop klipper' \
     "make flash FLASH_DEVICE=$serial/$board" 'systemctl start klipper'
+
+STUB_LATE_DFU=1 run flash
+[[ $status == 0 ]] || fail "flash with a late DFU device exited $status"
+expect_calls 'make clean' 'make' 'systemctl stop klipper' \
+    "make flash FLASH_DEVICE=$serial/$board" \
+    'make flash FLASH_DEVICE=0483:df11' 'systemctl start klipper'
+
+STUB_LEAVE_ERROR=1 run flash
+[[ $status == 0 ]] || fail "a written image reported as failed: exit $status"
+expect_calls 'make clean' 'make' 'systemctl stop klipper' \
+    "make flash FLASH_DEVICE=$serial/$board" 'systemctl start klipper'
+
+# A board that was in DFU mode before is not the one this run asked to enter it.
+STUB_FLASH_EXIT=1 STUB_LSUSB='ID 0483:df11' run flash --device /dev/other
+[[ $status != 0 ]] || fail "a failed flash of another device exited 0"
+expect_calls 'make clean' 'make' 'systemctl stop klipper' \
+    'make flash FLASH_DEVICE=/dev/other' 'systemctl start klipper'
 
 STUB_KLIPPER_INACTIVE=3 run flash
 [[ $status == 0 ]] || fail "flash with Klipper stopped exited $status"
