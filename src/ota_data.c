@@ -12,7 +12,7 @@
 #define APP1_ADDRESS CONFIG_FLASH_APP1_ADDRESS
 #define APP2_ADDRESS CONFIG_FLASH_APP2_ADDRESS
 #define APP3_ADDRESS CONFIG_FLASH_FACTORY_ADDRESS
-#define BOOT_ADDRESS CONFIG_FLASH_BOOT_ADDRESS 
+#define BOOT_ADDRESS CONFIG_FLASH_BOOT_ADDRESS
 #define OTA_DATA_ADDRESS CONFIG_FLASH_OTA_DATA_ADDRESS
 
 
@@ -43,7 +43,7 @@ static int _atoi(const char *str) {
 
     if(str[0] == '-') {
         sign = -1;
-        i++; 
+        i++;
     }
 
     for(; str[i] != '\0'; ++i) {
@@ -52,7 +52,7 @@ static int _atoi(const char *str) {
         }
         result = result*10 + str[i] - '0';
     }
-  
+
     return sign * result;
 }
 
@@ -69,7 +69,7 @@ int string_number_check(const char *number){
 }
 
 int8_t ota_data_get_version(struct ota_data *data,const char *version){
-    
+
     char *start = (char *)version;
     char *end = NULL;
 
@@ -104,12 +104,12 @@ int8_t ota_data_get_version(struct ota_data *data,const char *version){
     len = end - start;
     strncpy(tmp,start,len);
     tmp[len] = '\0';
- 
+
     if(string_number_check(tmp)){
         return -1;
     }
     data->version_minor = (uint8_t)_atoi(tmp);
-    
+
     //检查并跳过第二个‘.’
     start = end + 1;
     strcpy(tmp,start);
@@ -121,11 +121,11 @@ int8_t ota_data_get_version(struct ota_data *data,const char *version){
 }
 
 int ota_data_check(struct ota_data *data){
-    
+
     if(data->app_flag <= 0 && data->app_flag > APP_FACTORY) {
         return -1;
     }
-    
+
     if(data->crc32 == 0) {
         return -1;
     }
@@ -133,12 +133,13 @@ int ota_data_check(struct ota_data *data){
 }
 
 uint32_t ota_data_get_factory_addr(struct ota_data *data){
-    
+
     return APP3_ADDRESS;
 }
 
 int ota_data_save(struct ota_data *data,int force_erase){
-    // uint32_t flag = data->app_flag << 24 | data->version_major << 16 | data->version_minor << 8 |data->version_patch;
+    // uint32_t flag = data->app_flag << 24 | data->version_major << 16
+    //     | data->version_minor << 8 |data->version_patch;
     struct flash_config cfg = {0};
     int res = 0;
 
@@ -147,12 +148,13 @@ int ota_data_save(struct ota_data *data,int force_erase){
     }
 
     uint32_t tmp_data[] = {
-        data->app_flag << 24 | data->version_major << 16 | data->version_minor << 8 |data->version_patch,
+        data->app_flag << 24 | data->version_major << 16
+            | data->version_minor << 8 |data->version_patch,
         data->crc32,
         data->offset,
         0xFFFFFFFF
     };
-    
+
     for (size_t i = 0; i < sizeof(tmp_data) / sizeof(tmp_data[0]); i++)
     {
         res = flash_write_byte(&cfg,OTA_DATA_ADDRESS + i * 4,tmp_data[i]);
@@ -186,7 +188,7 @@ struct ota_data ota_data_alloc(void){
         ota_data_save(&tmp,1);
         return tmp;
     }
-    
+
     struct ota_data tmp = {
         .app_flag = (*flag >> 24) & 0xff,
         .version_major = (*flag >> 16) & 0xff,

@@ -4,7 +4,7 @@
 #include "sched.h" // DECL_TASK
 
 /*############################################
-#             OTA_DATA 64bit                 #                           
+#             OTA_DATA 64bit                 #
 #|APP_flag|Version 1|Version 2|Version 3|crc32|
 #|0/1     |0-255    |0-255    |0-255    | 0   |
 #############################################*/

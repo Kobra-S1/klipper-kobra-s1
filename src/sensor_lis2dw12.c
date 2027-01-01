@@ -1,4 +1,4 @@
-// 
+//
 
 // Support for gathering acceleration data from lis2dw12 chip
 //
@@ -114,7 +114,7 @@ adxl_query(struct lis2dw12 *ax, uint8_t oid)
         d[0] = msg[1]; // x low bits
         d[1] = msg[3]; // y low bits
         d[2] = msg[5]; // z low bits
-        d[3] = msg[2]; // x high bits 
+        d[3] = msg[2]; // x high bits
         d[4] = msg[4]; // y high bits
         d[5] = msg[6]; // z high bits
     }
@@ -122,7 +122,7 @@ adxl_query(struct lis2dw12 *ax, uint8_t oid)
     if ((ax->data_count + 6) > ARRAY_SIZE(ax->data)){
         adxl_report(ax, oid);
     }
-        
+
     // Check fifo status
     if (fifo_status >= 31)
         ax->limit_count++;

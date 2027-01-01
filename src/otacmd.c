@@ -25,7 +25,7 @@ struct ota_cmd{
 };
 
 enum {
-    OTA_START = 1<<0,OTA_ERASEING = 1<<1,OTA_ERASED = 1<<2, 
+    OTA_START = 1<<0,OTA_ERASEING = 1<<1,OTA_ERASED = 1<<2,
     OTA_WRITING = 1<<3,OTA_WRITED = 1<<4,OTA_FINISH = 1<<5,
     OTA_ERROR = 1<<6,OTA_RESERVE = 1<<7,
 };
@@ -49,7 +49,8 @@ ota_event(struct timer *timer)
 }
 
 static void
-ota_status(struct ota_cmd *ota, uint_fast8_t oid,uint_fast8_t status,uint_fast8_t err_code)
+ota_status(struct ota_cmd *ota, uint_fast8_t oid,uint_fast8_t status,
+           uint_fast8_t err_code)
 {
     ota->status = status;
     sendf("ota_status oid=%c offset=%hu status=%c err_code=%c",
@@ -83,7 +84,8 @@ void
 command_query_ota_local_info(uint32_t *args)
 {
     struct ota_cmd *ota = oid_lookup(args[0], command_config_ota);
-    sendf("ota_local_info oid=%c flag=%c crc32=%u version_major=%c version_minor=%c version_patch=%c",
+    sendf("ota_local_info oid=%c flag=%c crc32=%u version_major=%c"
+          " version_minor=%c version_patch=%c",
         args[0],
         ota->ota_data.app_flag,
         ota->ota_data.crc32,
@@ -93,7 +95,7 @@ command_query_ota_local_info(uint32_t *args)
 }
 DECL_COMMAND(command_query_ota_local_info, "query_ota_local_info oid=%c");
 
-void 
+void
 ota_request_report(struct ota_cmd *ota,uint8_t oid)
 {
     ota->status = OTA_WRITING;
@@ -103,7 +105,7 @@ ota_request_report(struct ota_cmd *ota,uint8_t oid)
 
 void
 command_ota_start(uint32_t *args)
-{   
+{
     struct ota_cmd *ota = oid_lookup(args[0], command_config_ota);
     ota->status = OTA_START;
     ota->offset = 0;
@@ -114,7 +116,8 @@ command_ota_start(uint32_t *args)
     ota->ota_data.version_patch = args[4];
     ota_status(ota,args[0],OTA_START,EC_NONE);
 }
-DECL_COMMAND(command_ota_start, "ota_start oid=%c crc32=%u version_major=%c version_minor=%c version_patch=%c" );
+DECL_COMMAND(command_ota_start, "ota_start oid=%c crc32=%u"
+             " version_major=%c version_minor=%c version_patch=%c" );
 
 // static void
 // ota_reschedule_timer(struct ota_cmd *ota,uint32_t ticks)
@@ -127,7 +130,7 @@ DECL_COMMAND(command_ota_start, "ota_start oid=%c crc32=%u version_major=%c vers
 
 void
 command_ota_erase(uint32_t *args)
-{   
+{
     struct ota_cmd *ota = oid_lookup(args[0], command_config_ota);
     uint8_t is_transfer = args[2];
     //Debug_sendf("command_ota_erase:%d,offset:%x\n",is_transfer,args[1]);
@@ -166,12 +169,15 @@ command_ota_transfer_response(uint32_t *args)
         if(data_len > 0){
             for(int i = 0;i < data_len;i += 4){
                 uint32_t dat = 0x12345678;
-                if(i % 4 == 0 && i == data_len - 1 && data[i] == '\n'){ //最后一帧数据且最后一个数据是换行符
+                // 最后一帧数据且最后一个数据是换行符
+                if(i % 4 == 0 && i == data_len - 1 && data[i] == '\n'){
                     break;
                 }else{
-                    dat = data[i + 3] << 24 | data[i + 2] << 16 | data[i + 1] << 8 | data[i];
+                    dat = data[i + 3] << 24 | data[i + 2] << 16
+                        | data[i + 1] << 8 | data[i];
                 }
-                uint32_t addr = ota_data_get_app_addr(&ota->ota_data) + i + ota->offset;
+                uint32_t addr = (ota_data_get_app_addr(&ota->ota_data)
+                                 + i + ota->offset);
                 res = flash_write_byte(&ota->config,addr,dat);
                 if(res){
                     res = flash_write_byte(&ota->config,addr,dat);
@@ -186,43 +192,59 @@ command_ota_transfer_response(uint32_t *args)
             ota->offset += data_len;
             ota_request_report(ota,args[0]);
             irq_enable();
-        }else{ 
+        }else{
             //crc check
             irq_disable();
             //Debug_sendf("len:%d\n",data_len);
             uint32_t crc32 = 0;
             if(ota->offset > 0){
-                uint32_t * app_addr = (uint32_t *)(ota_data_get_app_addr(&ota->ota_data) + ota->offset - 1); 
-                uint8_t crc[8] = { 
-                    *(app_addr - 2) & 0xff, (*(app_addr - 2) >> 8) & 0xff, (*(app_addr - 2) >> 16)& 0xff, (*(app_addr - 2) >> 24)& 0xff,
-                    *(app_addr - 1) & 0xff, (*(app_addr - 1) >> 8) & 0xff, (*(app_addr - 1) >> 16)& 0xff, (*(app_addr - 1) >> 24)& 0xff,
+                uint32_t * app_addr = (uint32_t *)(
+                    ota_data_get_app_addr(&ota->ota_data) + ota->offset - 1);
+                uint8_t crc[8] = {
+                    *(app_addr - 2) & 0xff, (*(app_addr - 2) >> 8) & 0xff,
+                    (*(app_addr - 2) >> 16)& 0xff,
+                    (*(app_addr - 2) >> 24)& 0xff,
+                    *(app_addr - 1) & 0xff, (*(app_addr - 1) >> 8) & 0xff,
+                    (*(app_addr - 1) >> 16)& 0xff,
+                    (*(app_addr - 1) >> 24)& 0xff,
                     };
 
-                crc32 = (ascii_to_hex(crc[0]) << 4 | ascii_to_hex(crc[1])) << 24 | 
-                        (ascii_to_hex(crc[2]) << 4 | ascii_to_hex(crc[3])) << 16 | 
-                        (ascii_to_hex(crc[4]) << 4 | ascii_to_hex(crc[5])) << 8  | 
-                        (ascii_to_hex(crc[6]) << 4 | ascii_to_hex(crc[7])); 
+                crc32 = (ascii_to_hex(crc[0]) << 4
+                    | ascii_to_hex(crc[1])) << 24 |
+                        (ascii_to_hex(crc[2]) << 4
+                            | ascii_to_hex(crc[3])) << 16 |
+                        (ascii_to_hex(crc[4]) << 4
+                            | ascii_to_hex(crc[5])) << 8  |
+                        (ascii_to_hex(crc[6]) << 4 | ascii_to_hex(crc[7]));
             }
-            sendf("ota_crc_check oid=%c flag=%c v1=%c v2=%c v3=%c crc_fw=%u crc_calu=%u offset=%u",
-                    args[0],ota->ota_data.app_flag,ota->ota_data.version_major,ota->ota_data.version_minor,
-                    ota->ota_data.version_patch,crc32,ota->ota_data.crc32,ota->ota_data.offset);
-            Debug_sendf("rx finshed\n");        
+            sendf("ota_crc_check oid=%c flag=%c v1=%c v2=%c v3=%c crc_fw=%u"
+                  " crc_calu=%u offset=%u",
+                    args[0],ota->ota_data.app_flag,ota->ota_data.version_major,
+                    ota->ota_data.version_minor,
+                    ota->ota_data.version_patch,crc32,ota->ota_data.crc32,
+                    ota->ota_data.offset);
+            Debug_sendf("rx finshed\n");
             if(crc32 > 0 && ota->ota_data.crc32 == crc32){
                 ota->ota_data.app_flag = 1;
                 ota->ota_data.offset = ota->offset;
                 int res = ota_data_save(&ota->ota_data,1);
                 uint32_t* flag = (uint32_t*)CONFIG_FLASH_OTA_DATA_ADDRESS;
                 uint32_t* crc = (uint32_t*)(CONFIG_FLASH_OTA_DATA_ADDRESS + 4);
-                uint32_t* offset = (uint32_t*)(CONFIG_FLASH_OTA_DATA_ADDRESS + 8);
-                sendf("ota_save_otadata oid=%c flag=%c v1=%c v2=%c v3=%c crc_fw=%u crc_calu=%u offset=%u",
-                    args[0],(*flag >> 24)&0xff,(*flag >> 16)&0xff,(*flag >> 8)&0xff,(*flag)&0xff,*crc,crc32,*offset);
+                uint32_t* offset = (uint32_t*)(
+                    CONFIG_FLASH_OTA_DATA_ADDRESS + 8);
+                sendf("ota_save_otadata oid=%c flag=%c v1=%c v2=%c v3=%c"
+                      " crc_fw=%u"
+                      " crc_calu=%u offset=%u",
+                    args[0],(*flag >> 24)&0xff,(*flag >> 16)&0xff,
+                    (*flag >> 8)&0xff,
+                    (*flag)&0xff,*crc,crc32,*offset);
 
                 if (res == 0){
-                    ota_status(ota,args[0],OTA_FINISH,EC_NONE); 
+                    ota_status(ota,args[0],OTA_FINISH,EC_NONE);
                 }else{
                     ota_status(ota,args[0],OTA_ERROR,EC_OD_WRITE_ERR);
                 }
-                       
+
             }else{
                 ota_status(ota,args[0],OTA_ERROR,EC_CRC_ERR);
             }
@@ -230,7 +252,8 @@ command_ota_transfer_response(uint32_t *args)
         }
     }
 }
-DECL_COMMAND(command_ota_transfer_response, "ota_transfer_response oid=%c offset=%hu data=%*s");
+DECL_COMMAND(command_ota_transfer_response,
+             "ota_transfer_response oid=%c offset=%hu data=%*s");
 
 
 void
@@ -245,15 +268,17 @@ ota_task(void)
     foreach_oid(oid, ota, command_config_ota) {
         uint_fast8_t status = ota->status;
         if(status == OTA_ERASEING){
-            //res = flash_erase(&ota->config,app_addr + ota->flash_offset * OTA_FLASH_SECTOR);
-            //Debug_sendf("%x,%d\n",app_addr+ota->flash_offset * OTA_FLASH_SECTOR,res);
+            //res = flash_erase(&ota->config,
+            //    app_addr + ota->flash_offset * OTA_FLASH_SECTOR);
+            //Debug_sendf("%x,%d\n",
+            //            app_addr+ota->flash_offset * OTA_FLASH_SECTOR,res);
             if(res){
                 ota_status(ota,oid,OTA_ERROR,EC_ERASE_ERR);
                 irq_enable();
                 return;
             }
             ota_status(ota,oid,OTA_ERASED,EC_NONE);
-            //sched_del_timer(&ota->timer);           
+            //sched_del_timer(&ota->timer);
         }
     }
     irq_enable();
