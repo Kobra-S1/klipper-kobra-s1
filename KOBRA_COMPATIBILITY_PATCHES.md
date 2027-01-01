@@ -1,15 +1,16 @@
 # Kobra Compatibility Patches
 
-This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
+This document lists compatibility additions on branch `Kobra-S1-Dev`.
 
 ## 1) Added Modules (Anycubic / Kobra)
 
 ### CS1237 module
-- `src/sensor_cs1237.c`
-- `src/sensor_cs1237.h`
+- `src/cs1237_ks1.c`
+- `src/cs1237_ks1.h`
 
 ### LIS2DW12 module
 - `src/sensor_lis2dw12.c` (active module used by `src/Makefile`)
+- Klipper's `src/sensor_lis2dw.c` is built into Anycubic images too
 
 ### OTA protocol module
 - `src/otacmd.c`
@@ -42,7 +43,9 @@ This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
 - `src/generic/Debug_serial_irq.h`
 
 ### Build/config wiring added for the above modules
-- `src/Makefile` (adds `ota_data.c`, `otacmd.c`, `sensor_cs1237.c`, `sensor_lis2dw12.c`)
+- Everything below applies only with `CONFIG_WANT_FLASH_OTA`
+  (`src/stm32/Kconfig`); `scripts/test-anycubic-flash-layout.sh` checks it
+- `src/Makefile` (adds `ota_data.c`, `otacmd.c`, `cs1237_ks1.c`, `sensor_lis2dw12.c`)
 - `src/stm32/Makefile` (adds flash/HAL/debug objects)
 - `src/Kconfig` (adds `CONFIG_FIRMWARE_VERSION`, default tuning)
 - `src/stm32/Kconfig` (adds OTA flash layout addresses)
@@ -62,6 +65,9 @@ This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
 
 ## 2) Vanilla Klipper Files Patched for go-klipper Compatibility
 
+Each change in this section applies only to Anycubic builds
+(`CONFIG_WANT_FLASH_OTA`). Every other board behaves as upstream Klipper.
+
 ### `src/adccmds.c`
 - Patched command behavior/signature:
   - go-klipper expected command:  
@@ -75,8 +81,8 @@ This document lists compatibility additions on branch `anycubic_MCU_adaptions`.
     `analog_in_state oid=%c next_clock=%u values=%*s`
 - Switch control:
   - file-local define `ADC_GO_KLIPPER_COMPAT`
-  - default: `1` (go-klipper mode active)
-  - set to `0` for original vanilla behavior
+  - follows `CONFIG_WANT_FLASH_OTA`: go-klipper mode on Anycubic builds,
+    original vanilla behavior on every other board
 - Transparency:
   - **Not fully transparent** (protocol behavior differs by define)
 

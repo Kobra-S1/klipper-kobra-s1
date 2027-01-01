@@ -2,6 +2,6 @@ out
 *.so
 *.pyc
 .config
-.config.old
+.config.*
 klippy/.version
 .coverage
