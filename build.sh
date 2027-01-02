@@ -44,13 +44,17 @@ derive_fw_max_size() { # [AUTOCONF_H]
 CLEAN_BUILD=0
 OPEN_SOURCE_BUILD=0
 BOARD=""
+CS1237=""
 usage() {
     cat <<-USAGE
-	Usage: ./build.sh [--board BOARD] [--clean] [--open-source]
+	Usage: ./build.sh [--board BOARD] [--cs1237 DRIVER] [--clean] [--open-source]
 
 	  --board BOARD   ks1 (Kobra S1 / Kobra 3; also ks1m, k3, k3v2) or k2p
 	                  (Kobra 2 Pro). Writes .config.board-ks1 or
 	                  .config.board-k2p and builds it.
+	  --cs1237 DRIVER load cell driver of the ks1 image, with --board:
+	                  anycubic (default; [cs1237] + [probe_ks1]) or upstream
+	                  ([load_cell_probe])
 	  --clean         clean first and regenerate the config from defaults
 	  --open-source   mark the output as an open_source build
 
@@ -63,6 +67,8 @@ while [ $# -gt 0 ]; do
         --open-source|--open_source|open_source) OPEN_SOURCE_BUILD=1 ;;
         --board) shift; BOARD="${1:-}" ;;
         --board=*) BOARD="${1#--board=}" ;;
+        --cs1237) shift; CS1237="${1:-}" ;;
+        --cs1237=*) CS1237="${1#--cs1237=}" ;;
         -h|--help) usage; exit 0 ;;
         *)
             echo -e "${RED}Error: unknown argument '$1'${NC}"
@@ -72,6 +78,18 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+case "$CS1237" in
+    ""|anycubic|upstream) ;;
+    *)
+        echo -e "${RED}Error: unknown CS1237 driver '$CS1237' (anycubic or upstream)${NC}"
+        exit 1
+        ;;
+esac
+if [ -n "$CS1237" ] && [[ ! "$BOARD" =~ ^(ks1|ks1m|k3|k3v2)$ ]]; then
+    echo -e "${RED}Error: --cs1237 needs --board ks1 (or ks1m, k3, k3v2)${NC}"
+    exit 1
+fi
 
 # --board generates the config. CONFIG_WANT_FLASH_OTA (ks1) and
 # CONFIG_ANYCUBIC_K2P (k2p) select the flash layout, serial port and pins
@@ -87,6 +105,9 @@ if [ -n "$BOARD" ]; then
 	CONFIG_MCU="stm32f103xe"
 	CONFIG_WANT_FLASH_OTA=y
 	CFG
+            if [ "$CS1237" = "upstream" ]; then
+                echo "CONFIG_ANYCUBIC_CS1237_UPSTREAM=y" >> "$KCONFIG_CONFIG"
+            fi
             ;;
         k2p)
             export KCONFIG_CONFIG=".config.board-k2p"
@@ -185,7 +206,12 @@ if [ "${SKIP_CONFIG_SANITY:-0}" != "1" ]; then
         require_config_line "CONFIG_MACH_STM32F103=y" "MCU model"
         require_config_line "CONFIG_MCU=\"stm32f103xe\"" "MCU part number"
         require_config_line "CONFIG_WANT_FLASH_OTA=y" "OTA support must be enabled"
-        require_config_line "CONFIG_WANT_SENSOR_CS1237=y" "CS1237 sensor support must be enabled"
+        if grep -q "^CONFIG_ANYCUBIC_CS1237_UPSTREAM=y$" "$CONFIG_FILE"; then
+            require_config_line "CONFIG_WANT_CS1237=y" "upstream CS1237 driver"
+            require_config_line "CONFIG_WANT_TRIGGER_ANALOG=y" "load cell probing support"
+        else
+            require_config_line "CONFIG_WANT_SENSOR_CS1237=y" "CS1237 sensor support must be enabled"
+        fi
         require_config_line "CONFIG_WANT_SENSOR_LIS2DW12=y" "LIS2DW12 accelerometer support must be enabled"
         require_config_line "CONFIG_FLASH_APP1_ADDRESS=0x08008000" "APP1 flash address"
         require_config_line "CONFIG_FLASH_APP2_ADDRESS=0x08012000" "APP2 flash address"
@@ -372,6 +398,11 @@ PY
         OUTPUT_NAME="firmware_v${VERSION}_${BUILD_DATE}"
     fi
     
+    # Both CS1237 variants serve the same board: the name tells them apart
+    if grep -q "^CONFIG_ANYCUBIC_CS1237_UPSTREAM=y$" "$CONFIG_FILE"; then
+        OUTPUT_NAME="${OUTPUT_NAME}_cs1237-upstream"
+    fi
+
     # Copy output files with version/datetime
     cp out/klipper.elf "out/${OUTPUT_NAME}.elf"
     cp out/klipper.bin "out/${OUTPUT_NAME}.bin"

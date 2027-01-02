@@ -170,6 +170,22 @@ your own, run `KCONFIG_CONFIG=<file> ./build.sh --clean`; it needs
 `CONFIG_WANT_FLASH_OTA=y`. The Anycubic changes apply only with that option,
 so every other board builds as with upstream Klipper.
 
+#### Load cell driver: Anycubic or upstream Klipper
+
+The toolhead's CS1237 load cell has two drivers. Their MCU commands clash, so
+an image carries one of them.
+
+| Build | Klipper config | Image file |
+|---|---|---|
+| `./build.sh --board ks1` (default) | `[cs1237]` and `[probe_ks1]` | `firmware_v<version>_<date>.bin` |
+| `./build.sh --board ks1 --cs1237 upstream` | `[load_cell_probe]` | `firmware_v<version>_<date>_cs1237-upstream.bin` |
+
+Keep the default for an existing setup. The upstream driver is **not yet tested
+on a printer**: keep a hand on the power switch for the first `G28`. It needs a
+weight calibration and NumPy on the Klipper host, and it has no `CS_ADC_*`
+commands. A config that does not match the image stops with `Unknown command`;
+flash the other image to fix it.
+
 ### Kobra 2 Pro mainboard MCU (HC32F460), BETA
 
 ```bash

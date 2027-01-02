@@ -178,7 +178,7 @@ config WANT_HX71X
 config WANT_CS1237
     bool
     depends on HAVE_GPIO
-    default y if !WANT_FLASH_OTA
+    default y if !WANT_FLASH_OTA || ANYCUBIC_CS1237_UPSTREAM
 config WANT_ADS131M0X
     bool
     depends on WANT_SPI
@@ -198,7 +198,7 @@ config WANT_SENSOR_ANGLE
 # Anycubic drivers, only in Anycubic images (src/stm32/Kconfig)
 config WANT_SENSOR_CS1237
     bool
-    depends on WANT_FLASH_OTA && MACH_STM32 && HAVE_GPIO
+    depends on ANYCUBIC_CS1237_KS1 && MACH_STM32 && HAVE_GPIO
     default y
 config WANT_SENSOR_LIS2DW12
     bool
@@ -214,11 +214,11 @@ config WANT_TRIGGER_ANALOG
     bool
     depends on WANT_ADC || WANT_HX71X || WANT_CS1237 || WANT_ADS1220 \
         || WANT_ADS131M0X || WANT_LDC1612
-    default y if !WANT_FLASH_OTA
+    default y if !WANT_FLASH_OTA || ANYCUBIC_CS1237_UPSTREAM
 config NEED_SOS_FILTER
     bool
     depends on WANT_TRIGGER_ANALOG
-    default y if !WANT_FLASH_OTA
+    default y if !WANT_FLASH_OTA || ANYCUBIC_CS1237_UPSTREAM
 menu "Optional features (to reduce code size)"
     depends on HAVE_LIMITED_CODE_SIZE
 config WANT_ADC

@@ -7,6 +7,8 @@ This document lists compatibility additions on branch `Kobra-S1-Dev`.
 ### CS1237 module
 - `src/cs1237_ks1.c`
 - `src/cs1237_ks1.h`
+- `CONFIG_ANYCUBIC_CS1237_UPSTREAM` (`src/stm32/Kconfig`) builds upstream's
+  `src/sensor_cs1237.c` and trigger code instead; both define `config_cs1237`
 
 ### LIS2DW12 module
 - `src/sensor_lis2dw12.c` (active module used by `src/Makefile`)

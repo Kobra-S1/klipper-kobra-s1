@@ -301,6 +301,19 @@ config WANT_FLASH_OTA
         Anycubic's bootloader, which takes firmware updates over the serial
         link. Leave it off for any other STM32F103 board.
 
+# The two CS1237 drivers define config_cs1237 with different arguments, so an
+# Anycubic image carries one of them (WANT_SENSOR_CS1237 or WANT_CS1237 in
+# src/Kconfig).
+choice
+    prompt "CS1237 load cell driver"
+    depends on WANT_FLASH_OTA
+    default ANYCUBIC_CS1237_KS1
+    config ANYCUBIC_CS1237_KS1
+        bool "Anycubic protocol: [cs1237] + [probe_ks1]"
+    config ANYCUBIC_CS1237_UPSTREAM
+        bool "Upstream Klipper: [load_cell_probe]"
+endchoice
+
 choice
     prompt "Bootloader offset"
     depends on !WANT_FLASH_OTA

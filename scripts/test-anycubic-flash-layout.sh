@@ -27,7 +27,7 @@ build() { # NAME CONFIG_FILE - builds a copy of the config into $work/NAME
         || fail "$name build failed: $(grep -m3 -iE 'error' "$work/$name.log")"
 }
 
-check_commands() { # NAME anycubic|k2p|upstream
+check_commands() { # NAME anycubic|anycubic-upstream-cs1237|k2p|upstream
     python3 - "$work/$1/klipper.dict" "$1" "$2" <<'PY' || exit 1
 import json, sys
 path, name, want = sys.argv[1:]
@@ -41,7 +41,14 @@ if want == "k2p":
     # No CS1237 load cell driver, STM32 reset helper or I2C driver on this MCU
     anycubic -= {"start_cs1237_report", "config_reset", "i2c_set_software_bus"}
     anycubic.add("bootloader_query_entery")
-if want in ("anycubic", "k2p"):
+load_cell = {"query_cs1237", "cs1237_attach_trigger_analog", "trigger_analog_home"}
+if want == "anycubic" and load_cell & names:
+    sys.exit(f"FAIL: {name}: carries upstream's CS1237 driver")
+if want == "anycubic-upstream-cs1237":
+    # Upstream's CS1237 driver in place of Anycubic's
+    anycubic -= {"start_cs1237_report"}
+    anycubic |= load_cell
+if want in ("anycubic", "k2p", "anycubic-upstream-cs1237"):
     if anycubic - names:
         sys.exit(f"FAIL: {name}: missing {sorted(anycubic - names)}")
     if batched_adc:
@@ -101,6 +108,13 @@ for cmd in config_lis2dw query_lis2dw query_lis2dw_status; do
 done
 echo "PASS: the Kobra S1 image has its flash layout and Anycubic commands"
 
+upstream="$work/ks1-upstream.seed"
+cat "$ks1" > "$upstream"
+echo 'CONFIG_ANYCUBIC_CS1237_UPSTREAM=y' >> "$upstream"
+build ks1-upstream "$upstream"
+check_commands ks1-upstream anycubic-upstream-cs1237
+echo "PASS: the Kobra S1 image can carry upstream's CS1237 driver instead"
+
 k2p="$work/k2p.seed"
 printf 'CONFIG_MACH_HC32F460=y\nCONFIG_ANYCUBIC_K2P=y\n' > "$k2p"
 build k2p "$k2p"
@@ -135,6 +149,14 @@ grep -q 'app at 0x08008000' "$work/buildsh.log" \
 ls "$work"/tree/out/firmware_v*_*.bin > /dev/null \
     || fail "build.sh produced no firmware_v*.bin"
 echo "PASS: build.sh --board ks1 builds a checked image"
+
+(cd "$work/tree" && rm -f out/firmware_v* \
+        && ./build.sh --board ks1 --cs1237 upstream) \
+    > "$work/buildsh-upstream.log" 2>&1 \
+    || fail "build.sh --cs1237 upstream failed: $(tail -5 "$work/buildsh-upstream.log")"
+ls "$work"/tree/out/firmware_v*_cs1237-upstream.bin > /dev/null \
+    || fail "build.sh did not mark the upstream CS1237 image in its file name"
+echo "PASS: build.sh --cs1237 upstream builds a marked image"
 
 (cd "$work/tree" && rm -f out/firmware_v* && ./build.sh --board k2p) \
     > "$work/buildsh-k2p.log" 2>&1 \
