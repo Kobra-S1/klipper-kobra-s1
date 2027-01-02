@@ -7,22 +7,40 @@ config HC32F460_SELECT
     default y
     select HAVE_GPIO
     select HAVE_GPIO_ADC
+    select HAVE_GPIO_SPI if ANYCUBIC_K2P
     select HAVE_STRICT_TIMING
     select HAVE_GPIO_HARD_PWM
     select HAVE_STEPPER_OPTIMIZED_BOTH_EDGE
     # Software divide used by Huada SDK
     select HAVE_SOFTWARE_DIVIDE_REQUIRED
+    # 40 KiB application region: keep the feature menu settable
+    select HAVE_LIMITED_CODE_SIZE if ANYCUBIC_K2P
 
 config BOARD_DIRECTORY
     string
     default "hc32f460"
 
 
+# Everything that differs from upstream Klipper on this MCU hangs on this
+# option. build.sh --board k2p sets it.
+config ANYCUBIC_K2P
+    bool "Anycubic Kobra 2 Pro board (OTA bootloader)"
+    default n
+    help
+        Build for the main MCU of an Anycubic Kobra 2 Pro, which takes
+        firmware updates over the serial link through Anycubic's
+        bootloader. Leave it off for any other HC32F460 board.
+
+config WANT_FLASH_OTA
+    bool
+    default y if ANYCUBIC_K2P
+
 ######################################################################
 # Communication interface
 ######################################################################
 choice
     prompt "Communication interface"
+    default HC32F460_SERIAL_PB7_PB6 if ANYCUBIC_K2P
     config HC32F460_SERIAL_PA7_PA8
         bool "Serial (PA7 & PA8)"
         select SERIAL
@@ -41,6 +59,9 @@ choice
     config HC32F460_SERIAL_PC0_PC1
         bool "Serial (PC0 & PC1)"
         select SERIAL
+    config HC32F460_SERIAL_PB7_PB6
+        bool "Serial (PB7 & PB6)"
+        select SERIAL
 endchoice
 
 ######################################################################
@@ -49,6 +70,8 @@ endchoice
 ######################################################################
 config FLASH_SIZE
     hex
+    # Anycubic: the application ends where the staging area starts
+    default 0xA000 if ANYCUBIC_K2P
     default 0x40000
 
 choice "Application Address"
@@ -70,6 +93,33 @@ config FLASH_APPLICATION_ADDRESS
 config FLASH_BOOT_ADDRESS
     hex
     default 0x0
+
+# Kobra 2 Pro OTA layout. There is no factory image; ota_data.c needs the
+# symbol, and nothing writes there.
+config FLASH_APP1_ADDRESS
+    hex
+    depends on ANYCUBIC_K2P
+    default 0x8000
+
+config FLASH_APP2_ADDRESS
+    hex
+    depends on ANYCUBIC_K2P
+    default 0x12000
+
+config FLASH_FACTORY_ADDRESS
+    hex
+    depends on ANYCUBIC_K2P
+    default 0x0
+
+config FLASH_OTA_DATA_ADDRESS
+    hex
+    depends on ANYCUBIC_K2P
+    default 0x3E000
+
+config FLASH_SECTOR_SIZE
+    hex
+    depends on ANYCUBIC_K2P
+    default 0x2000
 
 config RAM_SIZE
     hex

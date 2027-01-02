@@ -24,6 +24,7 @@ import json
 from pathlib import Path
 import re
 import serial
+import struct
 import subprocess
 import sys
 import time
@@ -34,6 +35,14 @@ TIMEOUT = 1.0
 MIN_BLOCK_LEN = 5
 MAX_BLOCK_LEN = 96
 OTA_OID = 0
+
+# Kobra 2 Pro (HC32F460): application region, and the 8 KiB sectors of the
+# staging area; the metadata sector follows the last staging sector
+K2P_MCU = "HC32F460"
+K2P_APP_REGION = (0x8000, 0x12000)
+K2P_SECTOR_SIZE = 0x2000
+K2P_METADATA_SECTOR = 22
+STM32_FLASH_BASE = 0x08000000
 
 cmd_id_map = {}
 resp_id_to_name = {}
@@ -622,6 +631,55 @@ def prepare_firmware_with_crc(fw_path: str):
     return fw_binary, crc_from_fw
 
 
+def check_image_matches_mcu(fw_binary: bytes, mcu_name: str):
+    """Refuse an image whose reset vector cannot belong to this MCU. The
+    boards' build outputs share their file names, and an image for the other
+    board does not start."""
+    _, reset = struct.unpack_from("<II", fw_binary)
+    if mcu_name == K2P_MCU:
+        fits = K2P_APP_REGION[0] <= reset < K2P_APP_REGION[1]
+    elif mcu_name.startswith("stm32"):
+        fits = reset >= STM32_FLASH_BASE
+    else:
+        return
+    if not fits:
+        raise ValueError(
+            f"This image is not for the connected {mcu_name}: its reset vector "
+            f"is 0x{reset:08x}"
+        )
+
+
+def erase_sector(ser: serial.Serial, sector: int, oid: int, seq: int):
+    """Erase one OTA sector; returns (seq, True if the MCU erased it)"""
+    ser.write(build_block(cmd_id_map["ota_erase"], [oid, sector, 0], seq))
+    ser.flush()
+    seq = (seq + 1) & 0x0F
+    deadline = time.monotonic() + 5.0
+    while True:
+        blk = read_block(ser, timeout=max(0.1, deadline - time.monotonic()))
+        if blk[0] == 5:
+            continue
+        name, vals = parse_generic_response(blk)
+        if name == "ota_status" and vals[2] in (0x04, 0x40):
+            return seq, vals[2] == 0x04
+
+
+def erase_for_k2p(ser: serial.Serial, fw_size: int, oid: int, seq: int):
+    """Erase the staging sectors and the metadata sector before the transfer:
+    the firmware on the board may write only into erased sectors."""
+    staging = range((fw_size + K2P_SECTOR_SIZE - 1) // K2P_SECTOR_SIZE)
+    for sector in [*staging, K2P_METADATA_SECTOR]:
+        seq, erased = erase_sector(ser, sector, oid, seq)
+        if erased:
+            continue
+        if sector != K2P_METADATA_SECTOR:
+            raise RuntimeError(f"MCU failed to erase OTA sector {sector}")
+        # Earlier custom K2P builds refuse this and erase it themselves
+        print("MCU keeps the metadata sector to itself, continuing")
+    print(f"Erased {len(staging)} staging sectors")
+    return seq
+
+
 def ensure_flashable_state(ser: serial.Serial, seq: int, oid: int,
                            port: str, baud: int, save_dict_path: str = None):
     print("=== Startup Preflight ===")
@@ -712,7 +770,8 @@ class OTAState:
 
 
 def ota_update_fixed(ser: serial.Serial, fw_binary: bytes, fw_crc32: int,
-                     version_str: str, oid: int, seq: int):
+                     version_str: str, oid: int, seq: int,
+                     mcu_name: str = ""):
     """
     OTA update implementation matching Go extras_ota.go algorithm.
     
@@ -747,6 +806,9 @@ def ota_update_fixed(ser: serial.Serial, fw_binary: bytes, fw_crc32: int,
     ser.flush()
     seq = (seq + 1) & 0x0F
     time.sleep(0.1)
+
+    if mcu_name == K2P_MCU:
+        seq = erase_for_k2p(ser, len(fw_binary), oid, seq)
 
     # Step 2: Send ota_erase with is_transfer=1 (Go line 300)
     print("Sending ota_erase...")
@@ -1037,6 +1099,8 @@ def main():
             args.port, args.baud, save_dict_path=args.save_dict
         )
         print(f"Continuing with seq={seq} after dictionary query")
+        mcu_name = str(dictionary.get("config", {}).get("MCU", ""))
+        check_image_matches_mcu(fw_binary, mcu_name)
 
         ser, seq, remote_state = ensure_flashable_state(
             ser, seq, OTA_OID, args.port, args.baud, save_dict_path=args.save_dict
@@ -1050,6 +1114,7 @@ def main():
             version_str,
             OTA_OID,
             seq,
+            mcu_name,
         )
 
         print("OTA script complete.\n")

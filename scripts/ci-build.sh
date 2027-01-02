@@ -62,6 +62,19 @@ done
 
 
 ######################################################################
+# Anycubic boards: build, flash layout and OTA
+######################################################################
+
+start_test anycubic "Anycubic MCU builds and OTA"
+make clean
+make distclean
+unset CC
+./scripts/test-anycubic-flash-layout.sh
+PYTHON=$PYTHON ./scripts/test-anycubic-ota.sh
+finish_test anycubic "Anycubic MCU builds and OTA"
+
+
+######################################################################
 # Verify klippy host software
 ######################################################################
 

@@ -4,10 +4,9 @@
 #include "basecmd.h" // oid_alloc
 #include "command.h" // DECL_COMMAND
 #include "sched.h" // DECL_TASK
-#include "stm32/gpio.h"
 #include "autoconf.h"
 #include "ota_data.h"
-#include "stm32/flash.h"
+#include "board/flash.h"
 
 #define APP1_ADDRESS CONFIG_FLASH_APP1_ADDRESS
 #define APP2_ADDRESS CONFIG_FLASH_APP2_ADDRESS
@@ -155,8 +154,15 @@ int ota_data_save(struct ota_data *data,int force_erase){
         0xFFFFFFFF
     };
 
-    for (size_t i = 0; i < sizeof(tmp_data) / sizeof(tmp_data[0]); i++)
+    for (size_t n = 0; n < sizeof(tmp_data) / sizeof(tmp_data[0]); n++)
     {
+#if CONFIG_ANYCUBIC_K2P
+        // Flag word last: the bootloader acts on it, so the CRC and the
+        // length must be in place before it
+        size_t i = (n + 1) % 4;
+#else
+        size_t i = n;
+#endif
         res = flash_write_byte(&cfg,OTA_DATA_ADDRESS + i * 4,tmp_data[i]);
         if(res != 0){
             res = flash_write_byte(&cfg,OTA_DATA_ADDRESS + i * 4,tmp_data[i]);

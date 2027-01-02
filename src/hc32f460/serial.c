@@ -69,6 +69,14 @@
   #define USART_TX_PORT   (PortA)
   #define USART_TX_PIN    (Pin14)
   #define USART_NUM       1
+
+#elif CONFIG_HC32F460_SERIAL_PB7_PB6
+  DECL_CONSTANT_STR("RESERVE_PINS_serial", "PB7,PB6");
+  #define USART_RX_PORT   (PortB)
+  #define USART_RX_PIN    (Pin07)
+  #define USART_TX_PORT   (PortB)
+  #define USART_TX_PIN    (Pin06)
+  #define USART_NUM       3
 #endif
 
 #if (USART_NUM == 1)

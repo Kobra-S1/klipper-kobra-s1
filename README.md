@@ -18,10 +18,11 @@ depend on the generous support from our
 
 
 This is a fork of klipper, adapted for Kobra K3 / KS1 and similar printers of the "K3" based family from Anycubic.
+It also builds the mainboard MCU firmware of the Kobra 2 Pro (**BETA**), see [Kobra 2 Pro mainboard MCU](#kobra-2-pro-mainboard-mcu-hc32f460-beta).
 
 Klippy changes:
 It has additional klippy extras modules added (ported from Anycubic's go-klipper) to support the CS1237 strain gauge for probing and LIS2DW12 for resonance measurements.
-From MCU firmware v2.0.14 on, the image also carries Klipper's own LIS2DW driver. To use it, replace the `[lis2dw12]` section with `[lis2dw]`, set `accel_chip: lis2dw` in `[resonance_tester]` and drop the `rate` option.
+From MCU firmware v2.0.14 on, Klipper's own `lis2dw` module can be used instead of Anycubic's `lis2dw12`, see [Accelerometer](#optional-accelerometer-alternative-klippers-lis2dw-instead-of-lis2dw12).
 The klippy part is compatible with the (pretty ancient) V1.4.0 MCU firmware, so it's possible to run klippy with this old MCU firmware, but you will get WARNINGS regarding missing commands in the MCU from klippy at startup. This has not been tested since the last merge of upstream Klipper.
 
 MCU changes:
@@ -34,6 +35,117 @@ I ported also the OTA part, so it's possible to flash via the Anycubic MCU OTA m
 So the MCU can be used with vanilla-klipper as well with the ancient GO-Klipper, however some sacrifices had to be made to make that possible, see KOBRA_COMPATIBILITY_PATCHES.md.
 
 The folder mcu_build/ contains a kobra compatible MCU build for reference.
+
+## Optional: Accelerometer alternative: Klipper's `lis2dw` instead of `lis2dw12`
+
+You can now use Klipper's native `lis2dw` module instead of Anycubic's
+`lis2dw12` module. `lis2dw12` keeps working, so the change is optional.
+
+**You must flash the custom MCU firmware from this repository (v2.0.14 or newer)
+first.** The stock MCU firmware of the Anycubic KS1, K3, K3M and K2P supports
+only `lis2dw12`, not `lis2dw`. Flash the MCU the sensor is wired to:
+
+| Printer | Toolhead sensor | Bed sensor | Flash |
+|---|---|---|---|
+| KS1, KS1M | `nozzle_mcu` | none | `nozzle_mcu` |
+| K3 | `nozzle_mcu` | `mcu` | `nozzle_mcu`, and `mcu` for the bed sensor |
+| K2P | `mcu` | `mcu` | `mcu` ([BETA](#kobra-2-pro-mainboard-mcu-hc32f460-beta)) |
+
+The K3M build is not verified, so keep `lis2dw12` there.
+
+In `printer.cfg`:
+
+1. Rename `[lis2dw12]` to `[lis2dw]`, and `[lis2dw12 bed]` to `[lis2dw bed]`.
+2. Remove `rate`, and `backup_axes_map` if present. Klipper stops with a config
+   error on both.
+3. Change the chip names in `[resonance_tester]`.
+4. Change any macro that names `lis2dw12`.
+
+Keep your pin lines (`spi_bus` or `spi_software_*`), `axes_map` and all other
+options. The examples show only the lines that matter. Lines starting with `#`
+are the old ones.
+
+<details>
+<summary>KS1 / KS1M, one sensor on the toolhead</summary>
+
+```ini
+#[lis2dw12]
+[lis2dw]
+cs_pin: nozzle_mcu:PB12
+spi_software_sclk_pin: nozzle_mcu:PB13
+spi_software_mosi_pin: nozzle_mcu:PB15
+spi_software_miso_pin: nozzle_mcu:PB14
+#rate: 400
+axes_map: x,z,y
+
+[resonance_tester]
+#accel_chip: lis2dw12
+accel_chip: lis2dw
+```
+
+</details>
+
+<details>
+<summary>K3, toolhead and bed sensor</summary>
+
+```ini
+#[lis2dw12]
+[lis2dw]
+cs_pin: nozzle_mcu:PB12
+spi_software_sclk_pin: nozzle_mcu:PB13
+spi_software_mosi_pin: nozzle_mcu:PB15
+spi_software_miso_pin: nozzle_mcu:PB14
+#rate: 400
+axes_map: x,y,z
+
+#[lis2dw12 bed]
+[lis2dw bed]
+cs_pin: PA15
+spi_software_sclk_pin: PC10
+spi_software_mosi_pin: PC12
+spi_software_miso_pin: PC11
+#rate: 400
+axes_map: y,x,z
+
+[resonance_tester]
+#accel_chip_x: lis2dw12
+#accel_chip_y: lis2dw12 bed
+accel_chip_x: lis2dw
+accel_chip_y: lis2dw bed
+```
+
+</details>
+
+<details>
+<summary>K2P, toolhead and bed sensor (untested)</summary>
+
+```ini
+#[lis2dw12]
+[lis2dw]
+cs_pin: PB12
+spi_software_sclk_pin: PB13
+spi_software_mosi_pin: PB15
+spi_software_miso_pin: PB14
+#rate: 400
+axes_map: z,x,y
+
+#[lis2dw12 bed]
+[lis2dw bed]
+cs_pin: PD2
+spi_software_sclk_pin: PC12
+spi_software_mosi_pin: PC10
+spi_software_miso_pin: PC11
+#rate: 400
+axes_map: x,y,z
+
+[resonance_tester]
+#accel_chip_x: lis2dw12
+#accel_chip_y: lis2dw12 bed
+accel_chip_x: lis2dw
+accel_chip_y: lis2dw bed
+```
+
+</details>
 
 ## Build firmware
 
@@ -57,6 +169,29 @@ The result is `out/firmware_v<version>_<date>.bin`.
 your own, run `KCONFIG_CONFIG=<file> ./build.sh --clean`; it needs
 `CONFIG_WANT_FLASH_OTA=y`. The Anycubic changes apply only with that option,
 so every other board builds as with upstream Klipper.
+
+### Kobra 2 Pro mainboard MCU (HC32F460), BETA
+
+```bash
+./install-mcu-build-toolchain.sh
+./build.sh --board k2p
+```
+
+The result is `out/firmware_v<version>_<date>.bin`. A prebuilt image is in
+`mcu_build/K2P/`.
+
+> **BETA: the current build is untested on a real Kobra 2 Pro.**
+> - Only an early build of this port has run on a printer, flashed over SWD.
+> - MCU OTA flashing is unproven until a K2P owner confirms it. The early build
+>   did not update over OTA.
+> - Have an SWD debugger ready before you try it, in case it does not work as
+>   hoped. It is the only way back from an image that does not boot.
+
+The build has no hardware SPI. Use the `spi_software_*` pins for the
+accelerometers.
+
+`CONFIG_ANYCUBIC_K2P` selects this board. Without it, an HC32F460 build is
+upstream Klipper's.
 
 ### BTT Manta M8P V2 as mainboard
 
@@ -160,128 +295,24 @@ transfer, for example after a timeout. Only `Final state: finished` or
 - `--baud`: Serial communication speed (default: 576000)
 - `--firmware`: Path to the compiled firmware binary file
 
-### Example flash output of a KS1 nozzle_mcu flashing sequence
+### Kobra 2 Pro (BETA)
+
+> **OTA flashing of the Kobra 2 Pro is unproven on real hardware.** Do not try
+> it without an SWD debugger at hand to recover the board.
+
+Only the mainboard MCU takes the K2P image:
+
+```bash
+sudo systemctl stop klipper
+python3 mcu_ota_flasher.py --port <mainboard serial port> --firmware out/firmware_v<version>_<date>.bin
+```
+
+Powercycle the printer to apply the image. The script refuses an image
+built for a different MCU type.
+
+Note for users of older K2P alpha builds: A K2P image of this port from before v2.0.14 ignores an update, without an error, if the patch number of the new version is 0 or 255.
+
+### Example flash command to flash KS1 nozzle_mcu 
 ```bash
 biqu@bigtreetech-cb2:~/klipper$ python3 mcu_ota_flasher.py --firmware ./out/firmware_v2.0.10_20260706.bin --port /dev/ttyGS1
-
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-!!  WARNING - MCU / PRINTER FIRMWARE OTA FLASH - READ BEFORE PROCEEDING  !!
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-
-  This tool flashes new firmware directly onto the printer's MCU via the
-  Anycubic serial/OTA MCU protocol.
-
-  THIS CAN PERMANENTLY BRICK YOUR MCU / PRINTER MAINBOARD.
-
-  If the flash fails partway through, the new firmware build is incompatible
-  with this board, or the new firmware crashes/hangs the MCU, THE BOARD MAY
-  NO LONGER BOOT and could require an SWD/JTAG hardware debugger (and
-  opening/disassembling the printer) to recover it.
-
-  YOU are solely responsible for verifying the firmware you are about to
-  flash and that you understand what this script does
-  before running it.
-
-  USE THIS SCRIPT ENTIRELY AT YOUR OWN RISK. If it breaks your MCU or your
-  printer, that is your responsibility - don't cry about it, it's on you.
-
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-
-Type 'Yes' (exactly) to acknowledge and continue (anything else aborts): Yes
-
-
-=== Preparing Firmware ===
-File size: 37985 bytes
-CRC in firmware: 0x33DF3EED
-CRC calculated: 0x33DF3EED
-CRC verified
-
-Version from klipper.dict: 2.0.10
-Opening /dev/ttyGS1 at 576000 baud...
-
-=== Querying MCU dictionary ===
-WARNING: Identify attempt 1/10 made no progress, saw 1 ACK
-   Resyncing sequence counter to MCU-reported value 7
-Dictionary: 2764 bytes (70 chunks)
-==================================
-
-dict_vv2.0.10 loaded
-
-Continuing with seq=13 after dictionary query
-=== Startup Preflight ===
-MCU config state:
-   is_config=1 is_shutdown=0 crc=0x20934A55 move_count=1024
-
-MCU is already configured. Trying reset and reconnect...
-
-=== Querying MCU dictionary ===
-WARNING: Identify attempt 1/10 made no progress, saw 1 unrelated response
-Dictionary: 2764 bytes (70 chunks)
-==================================
-
-dict_vv2.0.10 loaded
-
-Reconnected after startup reset
-
-MCU config state:
-   is_config=0 is_shutdown=0 crc=0x00000000 move_count=0
-
-  -> allocate_oids (cmd_id=9, params=[1])
-  -> config_ota (cmd_id=61, params=[0])
-  -> finalize_config (crc=0x20934A55)
-
-  Verifying config via get_config...
-  Config state: is_config=1 is_shutdown=0 crc=0x20934A55
-Config sent
-
-MCU OTA state:
-   flag=0 version=2.0.10 CRC32=0x33DF3EED
-
-=== Starting OTA ===
-Version: 2.0.10
-CRC32: 0x33DF3EED
-Size: 37985 bytes
-
-Sending ota_start...
-Sending ota_erase...
-
-OTA Status: START (offset=0, err_code=0)
-Transfer: 100% (37985/37985)
-EOF reached at offset 37985, sending empty data for CRC check
-
-============================================================
-MCU CRC check:
-   Version: 2.0.10
-   CRC from FW: 0x33DF3EED
-   CRC calculated: 0x33DF3EED
-   CRC match - OTA data will be saved
-============================================================
-
-============================================================
-MCU saved OTA data successfully:
-   app_flag: 1 (2=APP_DOWNLOAD, will update on reboot)
-   Version: 2.0.10
-   CRC32: 0x33DF3EED
-   Offset: 37985 bytes (0x9461)
-============================================================
-
-OTA Status: FINISH (offset=37985, err_code=0)
-
-============================================================
-OTA complete - firmware staged successfully
-============================================================
-
-State is 'finished', exiting loop
-
-
-============================================================
-OTA update complete
-   Final state: finished
-   Final progress: 100.0%
-   Bytes transferred: 37985/37985
-============================================================
-
-OTA script complete.
-
-Reset the MCU manually to apply the staged firmware.
 ```
