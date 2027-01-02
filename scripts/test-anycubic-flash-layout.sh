@@ -120,8 +120,9 @@ echo "PASS: the Kobra 2 Pro image has its flash layout and Anycubic commands"
 
 # build.sh itself, on a copy of the tree: it writes into out/ and the tree root.
 mkdir "$work/tree"
-tar -cf - --exclude=./.git --exclude=./out --exclude='./.config*' . \
-    | tar -xf - -C "$work/tree"
+# ci_build and ci_cache hold CI's toolchains, with directories rm cannot empty.
+tar -cf - --exclude=./.git --exclude=./out --exclude='./.config*' \
+    --exclude=./ci_build --exclude=./ci_cache . | tar -xf - -C "$work/tree"
 printf 'keep me\n' > "$work/tree/.config.ks1"
 (cd "$work/tree" && ./build.sh --board ks1) > "$work/buildsh.log" 2>&1 \
     || fail "build.sh --board ks1 failed: $(tail -5 "$work/buildsh.log")"
