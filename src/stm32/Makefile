@@ -31,10 +31,11 @@ CFLAGS-$(CONFIG_MACH_STM32G0) += -mcpu=cortex-m0plus -Ilib/stm32g0/include
 CFLAGS-$(CONFIG_MACH_STM32G4) += -mcpu=cortex-m4 -Ilib/stm32g4/include
 CFLAGS-$(CONFIG_MACH_STM32H7) += -mcpu=cortex-m7 -Ilib/stm32h7/include
 CFLAGS-$(CONFIG_MACH_STM32L4) += -mcpu=cortex-m4 -Ilib/stm32l4/include
-# The upstream CS1237 image has to fit the OTA limit: drop printf's float
-# support and the soft-double code it pulls in (no Debug_sendf prints a float).
+# The upstream CS1237 image has to fit the OTA limit and pass the software
+# divide check: drop printf's float and 64-bit support with the library code
+# they pull in (no Debug_sendf prints either).
 CFLAGS-$(CONFIG_ANYCUBIC_CS1237_UPSTREAM) += -DPRINTF_DISABLE_SUPPORT_FLOAT \
-    -DPRINTF_DISABLE_SUPPORT_EXPONENTIAL
+    -DPRINTF_DISABLE_SUPPORT_EXPONENTIAL -DPRINTF_DISABLE_SUPPORT_LONG_LONG
 CFLAGS += $(CFLAGS-y) -D$(MCU_UPPER) -mthumb -Ilib/cmsis-core -Ilib/fast-hash
 
 CFLAGS_klipper.elf += -nostdlib -lgcc -lc_nano

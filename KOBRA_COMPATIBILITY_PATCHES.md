@@ -9,8 +9,8 @@ This document lists compatibility additions on branch `Kobra-S1-Dev`.
 - `src/cs1237_ks1.h`
 - `CONFIG_ANYCUBIC_CS1237_UPSTREAM` (`src/stm32/Kconfig`) builds upstream's
   `src/sensor_cs1237.c` and trigger code instead; both define `config_cs1237`
-- That build drops printf float support (`src/stm32/Makefile`) to fit the OTA
-  limit
+- That build drops printf float and 64-bit support (`src/stm32/Makefile`) to
+  fit the OTA limit and to carry no software divide
 
 ### Load cell probing with upstream CS1237
 - `klippy/extras/load_cell.py`: reads the sensor only while a consumer needs it
