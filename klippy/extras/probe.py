@@ -3,8 +3,8 @@
 # Copyright (C) 2017-2026  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import logging
-import pins
+import logging, math
+import pins, gcode
 from . import manual_probe
 
 HINT_TIMEOUT = """
@@ -227,6 +227,32 @@ class DescendToEndstopHelper:
     def clear_trigger_positions(self):
         self.pull_trigger_positions()
 
+# Raised by a probe for a sample that ran but cannot be trusted (fork
+# addition; a load cell tap whose fit failed). samples_tolerance_mode:
+# cluster drops it like an outlying sample; otherwise it is an error.
+class SampleRejected(gcode.CommandError):
+    pass
+
+# Raised when the samples at one point never agree within samples_tolerance
+# (fork addition); ProbePointsHelper may probe beside the point instead.
+class SamplesDisagree(gcode.CommandError):
+    pass
+
+# "restart" (upstream) discards every sample at a point when their spread
+# exceeds samples_tolerance; "cluster" (fork addition) drops only the samples
+# outside the first group that agrees.
+TOLERANCE_MODES = ['restart', 'cluster']
+
+# Return the first `count` positions, by bed_z, whose spread is within
+# `tolerance`, or None when no such group exists.
+def find_agreeing_samples(positions, count, tolerance):
+    z_sorted = sorted(positions, key=(lambda p: p.bed_z))
+    for i in range(len(z_sorted) - count + 1):
+        group = z_sorted[i:i+count]
+        if group[-1].bed_z - group[0].bed_z <= tolerance:
+            return group
+    return None
+
 # Helper to read multi-sample parameters from config
 class ProbeParameterHelper:
     def __init__(self, config):
@@ -246,6 +272,9 @@ class ProbeParameterHelper:
                                                  minval=0.)
         self.samples_retries = config.getint('samples_tolerance_retries', 0,
                                              minval=0)
+        # Fork addition: see SampleAveragingHelper._run_probe_cluster()
+        self.samples_tolerance_mode = config.getchoice(
+            'samples_tolerance_mode', TOLERANCE_MODES, 'restart')
     def get_probe_params(self, gcmd=None):
         if gcmd is None:
             gcmd = self.dummy_gcode_cmd
@@ -259,13 +288,20 @@ class ProbeParameterHelper:
         samples_retries = gcmd.get_int("SAMPLES_TOLERANCE_RETRIES",
                                        self.samples_retries, minval=0)
         samples_result = gcmd.get("SAMPLES_RESULT", self.samples_result)
+        samples_tolerance_mode = gcmd.get("SAMPLES_TOLERANCE_MODE",
+                                          self.samples_tolerance_mode)
+        if samples_tolerance_mode not in TOLERANCE_MODES:
+            raise gcmd.error("SAMPLES_TOLERANCE_MODE must be one of %s, not"
+                             " '%s'" % (", ".join(TOLERANCE_MODES),
+                                        samples_tolerance_mode))
         return {'probe_speed': probe_speed,
                 'lift_speed': lift_speed,
                 'samples': samples,
                 'sample_retract_dist': sample_retract_dist,
                 'samples_tolerance': samples_tolerance,
                 'samples_tolerance_retries': samples_retries,
-                'samples_result': samples_result}
+                'samples_result': samples_result,
+                'samples_tolerance_mode': samples_tolerance_mode}
 
 # Helper to track multiple probe attempts in a single command
 class SampleAveragingHelper:
@@ -311,6 +347,8 @@ class SampleAveragingHelper:
         try:
             self.hw_probe_session.run_probe(gcmd)
             epos = self.hw_probe_session.pull_probed_results()[0]
+        except SampleRejected:
+            raise
         except self.printer.command_error as e:
             reason = str(e)
             if "Timeout during endstop homing" in reason:
@@ -331,6 +369,9 @@ class SampleAveragingHelper:
         if self.hw_probe_session is None:
             self._probe_state_error()
         params = self.param_helper.get_probe_params(gcmd)
+        if params['samples_tolerance_mode'] == 'cluster':
+            self._run_probe_cluster(gcmd, params)
+            return
         toolhead = self.printer.lookup_object('toolhead')
         probexy = toolhead.get_position()[:2]
         retries = 0
@@ -344,7 +385,8 @@ class SampleAveragingHelper:
             z_positions = [p.bed_z for p in positions]
             if max(z_positions)-min(z_positions) > params['samples_tolerance']:
                 if retries >= params['samples_tolerance_retries']:
-                    raise gcmd.error("Probe samples exceed samples_tolerance")
+                    raise SamplesDisagree(
+                        "Probe samples exceed samples_tolerance")
                 gcmd.respond_info("Probe samples exceed tolerance. Retrying...")
                 retries += 1
                 positions = []
@@ -357,6 +399,46 @@ class SampleAveragingHelper:
         # Calculate result
         epos = calc_probe_z_average(positions, params['samples_result'])
         self.results.append(epos)
+    # Tap until `samples` taps agree within samples_tolerance, at most
+    # samples + samples_tolerance_retries taps; the others are dropped. A
+    # load cell tap through an ooze drop reads high, one tap at a time: a
+    # restart would throw the clean taps away with it.
+    def _run_probe_cluster(self, gcmd, params):
+        toolhead = self.printer.lookup_object('toolhead')
+        probexy = toolhead.get_position()[:2]
+        sample_count = params['samples']
+        max_taps = sample_count + params['samples_tolerance_retries']
+        positions = []
+        rejected = 0
+        while True:
+            try:
+                positions.append(self._probe(gcmd))
+            except SampleRejected as e:
+                rejected += 1
+                gcmd.respond_info("probe: rejected tap: %s" % (e,))
+            group = find_agreeing_samples(positions, sample_count,
+                                          params['samples_tolerance'])
+            if group is not None:
+                break
+            if len(positions) + rejected >= max_taps:
+                raise SamplesDisagree(
+                    "Probe samples exceed samples_tolerance: no %d of %d"
+                    " taps agree within %.3f mm (%d rejected)" % (
+                        sample_count, len(positions) + rejected,
+                        params['samples_tolerance'], rejected))
+            cur_z = toolhead.get_position()[2]
+            toolhead.manual_move(
+                probexy + [cur_z + params['sample_retract_dist']],
+                params['lift_speed'])
+        dropped = [p.bed_z for p in positions
+                   if not any(p is g for g in group)]
+        if dropped:
+            gcmd.respond_info(
+                "probe: discarded %d of %d taps outside samples_tolerance:"
+                " z=%s" % (len(dropped), len(positions),
+                           ", ".join("%.6f" % z for z in dropped)))
+        self.results.append(
+            calc_probe_z_average(group, params['samples_result']))
     def pull_probed_results(self):
         res = self.results
         self.results = []
@@ -392,6 +474,11 @@ class ProbePointsHelper:
         def_move_z = config.getfloat('horizontal_move_z', 5.)
         self.default_horizontal_move_z = def_move_z
         self.speed = config.getfloat('speed', 50., above=0.)
+        # Fork addition: see _probe_point()
+        self.substitute_distance = config.getfloat(
+            'failed_point_substitute_distance', 0., minval=0., maxval=10.)
+        self.max_substitutes = config.getint(
+            'failed_point_max_substitutes', 3, minval=1)
         self.use_offsets = False
         # Internal probing state
         self.lift_speed = self.speed
@@ -425,11 +512,66 @@ class ProbePointsHelper:
         return res != "retry"
     def _move_next(self, probe_num):
         # Move to next XY probe point
-        nextpos = list(self.probe_points[probe_num])
+        self._move_xy(self.probe_points[probe_num])
+    def _move_xy(self, point):
+        nextpos = list(point)
         if self.use_offsets:
             nextpos[0] -= self.probe_offsets[0]
             nextpos[1] -= self.probe_offsets[1]
         self._move(nextpos, self.speed)
+    # Spots beside a point, towards the middle of the probed area: in x, in
+    # y, then diagonally. Each is clamped to the area's bounds; one that
+    # ends up less than half the distance from the point (the area is too
+    # narrow that way) or repeats an earlier spot is left out.
+    def _substitute_spots(self, point):
+        xs = [p[0] for p in self.probe_points]
+        ys = [p[1] for p in self.probe_points]
+        mid_x = .5 * (min(xs) + max(xs))
+        mid_y = .5 * (min(ys) + max(ys))
+        d = self.substitute_distance
+        dx = d if point[0] <= mid_x else -d
+        dy = d if point[1] <= mid_y else -d
+        x, y = point[0], point[1]
+        spots = []
+        for sx, sy in [(x + dx, y), (x, y + dy), (x + dx, y + dy)]:
+            spot = (min(max(sx, min(xs)), max(xs)),
+                    min(max(sy, min(ys)), max(ys)))
+            moved = math.hypot(spot[0] - x, spot[1] - y)
+            if moved >= .5 * d and spot not in spots:
+                spots.append(spot)
+        return spots
+    # Probe one point. With failed_point_substitute_distance set, a point
+    # whose samples never agree (residue on the bed under it) is probed
+    # beside it instead; bed_mesh takes the result at the spot it was
+    # probed, which is within a few mm of the point.
+    def _probe_point(self, probe_session, gcmd, probe_num, substituted):
+        try:
+            probe_session.run_probe(gcmd)
+            return
+        except SamplesDisagree as e:
+            if not self.substitute_distance:
+                raise
+            error = e
+        point = self.probe_points[probe_num]
+        if len(substituted) >= self.max_substitutes:
+            raise self.printer.command_error(
+                "%s at %.3f,%.3f; already substituted %d points"
+                " (failed_point_max_substitutes)"
+                % (error, point[0], point[1], len(substituted)))
+        for spot in self._substitute_spots(point):
+            self.gcode.respond_info(
+                "%s at %.3f,%.3f: probing a substitute at %.3f,%.3f"
+                % (error, point[0], point[1], spot[0], spot[1]))
+            self._raise_tool()
+            self._move_xy(spot)
+            try:
+                probe_session.run_probe(gcmd)
+            except SamplesDisagree as e:
+                error = e
+                continue
+            substituted.append(point)
+            return
+        raise error
     def start_probe(self, gcmd):
         manual_probe.verify_no_manual_probe(self.printer)
         # Lookup objects
@@ -453,6 +595,7 @@ class ProbePointsHelper:
                              " probe's z_offset")
         probe_session = probe.start_probe_session(gcmd)
         probe_num = 0
+        substituted = []
         while 1:
             self._raise_tool(not probe_num)
             if probe_num >= len(self.probe_points):
@@ -462,8 +605,9 @@ class ProbePointsHelper:
                     break
                 # Caller wants a "retry" - restart probing
                 probe_num = 0
+                substituted = []
             self._move_next(probe_num)
-            probe_session.run_probe(gcmd)
+            self._probe_point(probe_session, gcmd, probe_num, substituted)
             probe_num += 1
         probe_session.end_probe_session()
     def _manual_probe_start(self):

@@ -1168,6 +1168,21 @@ Visual Examples:
 #   Optional points that define a faulty region.  See docs/Bed_Mesh.md
 #   for details on faulty regions.  Up to 99 faulty regions may be added.
 #   By default no faulty regions are set.
+#failed_point_substitute_distance: 0
+#   A fork addition, read by every multi-point probe (bed_mesh, z_tilt,
+#   ...). When the samples at a point never agree within the probe's
+#   samples_tolerance, probe again this many mm beside the point,
+#   towards the middle of the probed area (in X, then in Y, then
+#   diagonally), instead of aborting. A spot is kept inside the probed
+#   area; one that would then lie less than half this distance from
+#   the point is skipped. The result is taken at the spot it was
+#   probed. Each substitution is reported. Meant for a residue
+#   blob on the bed under a load cell probe's point. [probe_ks1] settles
+#   for the mean instead of reporting a disagreement, so nothing is
+#   substituted there. The default of 0 disables substitution.
+#failed_point_max_substitutes: 3
+#   The most points one probing run may substitute; one more aborts it.
+#   The default is 3.
 #adaptive_margin:
 #   An optional margin (in mm) to be added around the bed area used by
 #   the defined print objects when generating an adaptive mesh.
@@ -2181,6 +2196,19 @@ z_offset:
 #   "SAMPLES_TOLERANCE_RETRIES" command parameter. The default is zero
 #   which causes an error to be reported on the first sample that
 #   exceeds samples_tolerance.
+#samples_tolerance_mode: restart
+#   What to do when samples exceed samples_tolerance (a fork
+#   addition). "restart" discards all samples and restarts the
+#   attempt, as described above. "cluster" keeps probing until
+#   'samples' samples agree within samples_tolerance, takes at most
+#   samples + samples_tolerance_retries samples, and drops the ones
+#   outside the agreeing group; an error is reported if no group
+#   agrees. A load cell tap whose fit fails ("Insufficient ascent
+#   samples") is dropped the same way and counts towards that limit.
+#   Useful for a load cell probe, where a tap through an ooze drop
+#   reads high, or fails its fit, one tap at a time. It may be possible to change
+#   this value at runtime via a "SAMPLES_TOLERANCE_MODE" command
+#   parameter. The default is restart.
 #activate_gcode:
 #   A list of G-Code commands to execute prior to each probe attempt.
 #   See docs/Command_Templates.md for G-Code format. This may be
@@ -5555,6 +5583,30 @@ sensor_type:
 #   The rime in seconds used for taring the load_cell before each probe. The
 #   default value is: 4 / 60 = 0.066. This collects samples from 4 cycles of
 #   60Hz mains power to cancel power line noise.
+#trigger_out_pin:
+#endstop_pin:
+#   A fork addition, set both or neither. trigger_out_pin is a pin on the
+#   sensor's MCU that is raised on every trigger; endstop_pin is the input
+#   it is wired to. The Z steppers then stop on that input as an endstop,
+#   without a round trip through the host. Needs MCU firmware from this
+#   fork. By default the trigger is sent through trsync, as upstream does.
+#min_free_air_time: 0
+#   The time, in seconds, a tap's ascent must show without force after
+#   the contact point (a fork addition). A tap still held on the lift,
+#   by filament stuck between nozzle and bed, fits a contact point too
+#   high with only a few samples above it; with this set it is
+#   rejected instead (see samples_tolerance_mode: cluster, which taps
+#   again, also when homing). The ascent window is 0.3 seconds; the
+#   maximum is 0.15. The default of 0 requires 3 samples.
+#max_unload_distance: 0
+#   The most a tap may lift, in mm, before its force is gone (a fork
+#   addition). Something soft between nozzle and bed, such as a filament
+#   blob on a warm bed, is squashed and springs back on the lift; the
+#   fitted contact point then lies on top of it, and repeated taps on it
+#   agree. A tap over this distance is rejected like one failing
+#   min_free_air_time. On a Kobra S1 good taps unloaded within 0.03 to
+#   0.19 mm and taps on residue took 0.25 mm or more. The default of 0
+#   is no limit.
 #z_offset:
 #speed:
 #samples:

@@ -6,6 +6,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
 #include "basecmd.h" // oid_alloc
+#include "board/gpio.h" // gpio_out_write
 #include "board/io.h" // writeb
 #include "board/misc.h" // timer_read_time
 #include "command.h" // DECL_COMMAND
@@ -31,7 +32,28 @@ struct trigger_analog {
     uint8_t monitor_max, monitor_count;
     struct timer time;
     uint32_t monitor_ticks;
+    // Optional output line raised with every trigger (fork addition)
+    struct gpio_out out_pin;
+    uint8_t out_active, has_out;
 };
+
+// Fork addition: drive the optional output line, then signal the trsync.
+// A board can wire that line to another MCU's endstop input, so the stop
+// happens there without a round trip through the host.
+static void
+signal_trigger(struct trigger_analog *ta, uint8_t reason)
+{
+    if (ta->has_out)
+        gpio_out_write(ta->out_pin, ta->out_active);
+    trsync_do_trigger(ta->ts, reason);
+}
+
+static void
+release_output(struct trigger_analog *ta)
+{
+    if (ta->has_out)
+        gpio_out_write(ta->out_pin, !ta->out_active);
+}
 
 // Homing flags
 enum {
@@ -66,7 +88,7 @@ monitor_event(struct timer *t)
         return SF_DONE;
 
     if (ta->monitor_count > ta->monitor_max) {
-        trsync_do_trigger(ta->ts, ta->error_reason + TE_MONITOR);
+        signal_trigger(ta, ta->error_reason + TE_MONITOR);
         return SF_DONE;
     }
 
@@ -118,7 +140,7 @@ cancel_homing(struct trigger_analog *ta, uint8_t error_code)
     if (!(ta->flags & TA_CAN_TRIGGER))
         return;
     ta->flags = 0;
-    trsync_do_trigger(ta->ts, ta->error_reason + error_code);
+    signal_trigger(ta, ta->error_reason + error_code);
 }
 
 // Handle an error reported by the sensor
@@ -167,7 +189,7 @@ trigger_analog_update(struct trigger_analog *ta, int32_t sample)
     // Check if this is a "trigger"
     ret = check_trigger(ta, time, filtered_value);
     if (ret) {
-        trsync_do_trigger(ta->ts, ta->trigger_reason);
+        signal_trigger(ta, ta->trigger_reason);
         flags = 0;
         ta->homing_clock = time;
     }
@@ -192,6 +214,19 @@ trigger_analog_oid_lookup(uint8_t oid)
 {
     return oid_lookup(oid, command_config_trigger_analog);
 }
+
+// Fork addition: an output line that goes to `active` on every trigger and
+// back on the next home command (start or stop)
+void
+command_trigger_analog_config_output(uint32_t *args)
+{
+    struct trigger_analog *ta = trigger_analog_oid_lookup(args[0]);
+    ta->out_active = !!args[2];
+    ta->out_pin = gpio_out_setup(args[1], !ta->out_active);
+    ta->has_out = 1;
+}
+DECL_COMMAND(command_trigger_analog_config_output,
+             "trigger_analog_config_output oid=%c pin=%u active=%c");
 
 // Set valid raw range
 void
@@ -221,6 +256,7 @@ command_trigger_analog_home(uint32_t *args)
 {
     struct trigger_analog *ta = trigger_analog_oid_lookup(args[0]);
     sched_del_timer(&ta->time);
+    release_output(ta);
     ta->monitor_ticks = args[5];
     if (!ta->monitor_ticks) {
         ta->flags = 0;

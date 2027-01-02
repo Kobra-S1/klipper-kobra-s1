@@ -1018,7 +1018,8 @@ class EddyParameterHelper:
                 'sample_retract_dist': samp_retract_dist,
                 'samples_tolerance': samp_tolerance,
                 'samples_tolerance_retries': samp_retries,
-                'samples_result': samples_result}
+                'samples_result': samples_result,
+                'samples_tolerance_mode': 'restart'}
 
 # Main "printer object"
 class PrinterEddyProbe:

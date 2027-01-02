@@ -13,6 +13,7 @@ from . import ads1220
 from . import cs1237
 from . import ads131m0x
 from . import probe, manual_probe, trigger_analog, load_cell
+from . import trigger_pin_endstop  # fork addition
 
 np = None  # delay NumPy import until configuration time
 
@@ -24,6 +25,10 @@ FIT_MIN_POINTS = 3
 
 # Time window for collecting ascent data in seconds
 ASCENT_DATA_WINDOW_SECONDS = 0.3
+
+# A trigger closer than this to the descent's start never moved: below one
+# Z step (0.0025 mm at rotation_distance 8, 16 microsteps)
+NO_MOVEMENT_MM = 0.001
 
 
 class TapAnalysis:
@@ -269,11 +274,34 @@ class LoadCellProbeConfigHelper:
             default=75, minval=10, maxval=250)
         self._force_safety_limit_param = floatParamHelper(config,
             'force_safety_limit', minval=100, maxval=10000, default=2000)
+        # Fork addition: free air a tap's ascent must show after the contact
+        # point; 0 keeps upstream's FIT_MIN_POINTS
+        self._min_free_air_time_param = floatParamHelper(config,
+            'min_free_air_time', default=0., minval=0.,
+            maxval=ASCENT_DATA_WINDOW_SECONDS / 2.)
+        # Fork addition: the most a tap may lift, from its lowest ascent
+        # position, before the force is gone; 0 is no limit
+        self._max_unload_distance_param = floatParamHelper(config,
+            'max_unload_distance', default=0., minval=0., maxval=2.)
 
     def get_tare_samples(self, gcmd=None):
         tare_time = self._tare_time_param.get(gcmd)
         sps = self._sensor.get_samples_per_second()
         return max(2, math.ceil(tare_time * sps))
+
+    # A tap still unloading near the end of the ascent window (filament
+    # stuck between nozzle and bed) fits a contact point too high, by up to
+    # the lift distance, with only a few samples above it.
+    def get_min_free_air_samples(self, gcmd=None):
+        min_time = self._min_free_air_time_param.get(gcmd)
+        sps = self._sensor.get_samples_per_second()
+        return max(FIT_MIN_POINTS, math.ceil(min_time * sps))
+
+    # Something soft between nozzle and bed (a PLA blob on a warm bed, ooze)
+    # is squashed and springs back on the lift: the force fades over a long
+    # lift and the fit's contact point lies on top of the soft layer.
+    def get_max_unload_distance(self, gcmd=None):
+        return self._max_unload_distance_param.get(gcmd)
 
     def get_trigger_force_grams(self, gcmd=None):
         return self._trigger_force_param.get(gcmd)
@@ -309,17 +337,21 @@ class LoadCellProbeConfigHelper:
 # Execute probing moves using the MCU_trigger_analog
 class LoadCellProbingMove:
     def __init__(self, config, load_cell_inst, mcu_trigger_analog, param_helper,
-            continuous_tare_filter_helper, config_helper):
+            continuous_tare_filter_helper, config_helper, probe_endstop=None):
         self._printer = config.get_printer()
         self._load_cell = load_cell_inst
         self._mcu_trigger_analog = mcu_trigger_analog
+        # Fork addition: what the Z steppers stop on, by default the
+        # trigger_analog itself
+        if probe_endstop is None:
+            probe_endstop = mcu_trigger_analog
+        self._probe_endstop = probe_endstop
         self._param_helper = param_helper
         self._continuous_tare_filter_helper = continuous_tare_filter_helper
         self._config_helper = config_helper
         self._mcu = mcu_trigger_analog.get_mcu()
         self._z_min_position = probe.lookup_minimum_z(config)
-        dispatch = mcu_trigger_analog.get_dispatch()
-        probe.LookupZSteppers(config, dispatch.add_stepper)
+        probe.LookupZSteppers(config, probe_endstop.get_dispatch().add_stepper)
         # internal state tracking
         self._tare_counts = 0
         self._is_testing = False
@@ -374,8 +406,33 @@ class LoadCellProbingMove:
         # start collector after tare samples are consumed
         collector = self._start_collector()
         # do homing move
-        epos = phoming.probing_move(self._mcu_trigger_analog, pos, speed)
+        start_z = toolhead.get_position()[2]
+        try:
+            epos = phoming.probing_move(self._probe_endstop, pos, speed,
+                                        check_movement=False)
+            self._check_movement(toolhead, start_z, epos, gcmd)
+        except:
+            # a collector left running keeps every sample forever
+            collector.stop_collecting()
+            raise
         return epos, collector
+
+    # Fork addition: a trigger before the descent moved (a bead or string
+    # still pressing on the cell after the tare) is a rejected sample, not
+    # an error: lift clear so the next tap tares free of it. Replaces the
+    # homing module's "Probe triggered prior to movement" check.
+    def _check_movement(self, toolhead, start_z, epos, gcmd):
+        if self._printer.get_start_args().get('debuginput') is not None:
+            return
+        if abs(epos[2] - start_z) >= NO_MOVEMENT_MM:
+            return
+        params = self._param_helper.get_probe_params(gcmd)
+        lift_pos = toolhead.get_position()
+        lift_pos[2] += params['load_cell_retract_dist']
+        toolhead.manual_move(lift_pos, params['lift_speed'])
+        raise probe.SampleRejected(
+            "Probe triggered prior to movement: the force was over the"
+            " trigger before the descent")
 
     # Wait for the MCU to trigger with no movement
     def probing_test(self, gcmd, timeout):
@@ -419,10 +476,8 @@ class TappingMove:
             "load_cell_probe", name, header)
         self._best_fit = LCBestFit(self._printer)
 
-    def run_tap(self, gcmd):
-        # do the descending move
-        epos, collector = self._load_cell_probing_move.probing_move(gcmd)
-        # collect samples from the tap
+    # collect samples from the tap
+    def _collect_tap(self, gcmd, epos, collector):
         toolhead = self._printer.lookup_object('toolhead')
         # Homing workaround
         phoming = self._printer.lookup_object('homing')
@@ -449,7 +504,18 @@ class TappingMove:
         move_end = toolhead.get_last_move_time()
         results = collector.collect_until(move_end)
         samples = check_sensor_errors(results, self._printer)
+        return samples, ascent_start_time
 
+    def run_tap(self, gcmd):
+        # do the descending move
+        epos, collector = self._load_cell_probing_move.probing_move(gcmd)
+        try:
+            samples, ascent_start_time = self._collect_tap(gcmd, epos,
+                                                           collector)
+        except:
+            collector.stop_collecting()
+            raise
+        toolhead = self._printer.lookup_object('toolhead')
         # Perform fit on the ascent data
         corrected_z = self._analyze_ascent(gcmd, samples, ascent_start_time,
                                             toolhead, epos[2])
@@ -491,7 +557,7 @@ class TappingMove:
 
         # Check that we have enough samples early to avoid exceptions
         if len(data) < 2*FIT_MIN_POINTS:
-            raise self._printer.command_error(
+            raise probe.SampleRejected(
                 "Insufficient ascent samples (%d total, need >= %d "
                 "each) for piecewise fit" % (len(data), 2*FIT_MIN_POINTS))
 
@@ -501,11 +567,27 @@ class TappingMove:
 
         # We require at least 3 samples on each side of the split point to
         # ensure a good fit and precise tare compensation.
+        logging.info("load_cell_probe: ascent fit n_below=%d n_above=%d"
+                     " z_contact=%.4f raw=%.4f unload=%.4f", below_count,
+                     above_count, z_contact, raw_z,
+                     z_contact - min(z for grams, z in data))
         if below_count < FIT_MIN_POINTS or above_count < FIT_MIN_POINTS:
-            raise self._printer.command_error(
+            raise probe.SampleRejected(
                 "Insufficient ascent samples (%d below, %d above, need >= %d "
                 "each) for piecewise fit" % (below_count, above_count,
                                              FIT_MIN_POINTS))
+        min_above = self._config_helper.get_min_free_air_samples(gcmd)
+        if above_count < min_above:
+            raise probe.SampleRejected(
+                "Too little free air after the contact point (%d samples,"
+                " need >= %d): the nozzle was still held on the lift"
+                % (above_count, min_above))
+        max_unload = self._config_helper.get_max_unload_distance(gcmd)
+        unload = z_contact - min(z for grams, z in data)
+        if max_unload and unload > max_unload:
+            raise probe.SampleRejected(
+                "Force took %.3f mm of lift to unload (max %.3f): something"
+                " soft between nozzle and bed" % (unload, max_unload))
 
         # gcmd.respond_info("Load cell probe fit: n_below=%d n_above=%d"
         #                   " z_contact=%.4f raw=%.4f delta=%.4f"
@@ -706,6 +788,9 @@ class LoadCellPrinterProbe:
         cmd_queue = self._mcu_trigger_analog.get_dispatch().get_command_queue()
         sos_filter = trigger_analog.MCU_SosFilter(self._mcu, cmd_queue, 4)
         self._mcu_trigger_analog.setup_sos_filter(sos_filter)
+        # Fork addition: trigger_out_pin (on the sensor's mcu) + endstop_pin
+        # (the input it is wired to) make the steppers stop on that input.
+        self.mcu_probe = self._setup_pin_endstop(config)
         continuous_tare_filter_helper = ContinuousTareFilterHelper(
             config, sensor, sos_filter)
         # Probe Interface
@@ -714,7 +799,7 @@ class LoadCellPrinterProbe:
         self._probe_offsets = probe.ProbeOffsetsHelper(config)
         load_cell_probing_move = LoadCellProbingMove(config, self._load_cell,
             self._mcu_trigger_analog, self._param_helper,
-            continuous_tare_filter_helper, config_helper)
+            continuous_tare_filter_helper, config_helper, self.mcu_probe)
         self._tapping_move = TappingMove(config, load_cell_probing_move,
             config_helper)
         tap_session = TapSession(config, self._tapping_move,
@@ -727,6 +812,21 @@ class LoadCellPrinterProbe:
         LoadCellProbeCommands(config, load_cell_probing_move)
         probe.HomingViaProbeHelper(config, self.get_offsets()[2])
         self._printer.add_object('probe', self)
+
+    def _setup_pin_endstop(self, config):
+        out_pin = config.get('trigger_out_pin', None)
+        endstop_pin = config.get('endstop_pin', None)
+        if out_pin is None and endstop_pin is None:
+            return None
+        if out_pin is None or endstop_pin is None:
+            raise config.error("[load_cell_probe] trigger_out_pin and"
+                               " endstop_pin must be set together")
+        ppins = self._printer.lookup_object('pins')
+        self._mcu_trigger_analog.setup_output_pin(
+            ppins.lookup_pin(out_pin, can_invert=True))
+        mcu_endstop = ppins.setup_pin('endstop', endstop_pin)
+        return trigger_pin_endstop.TriggerPinEndstop(
+            self._mcu_trigger_analog, mcu_endstop)
 
     def get_probe_params(self, gcmd=None):
         return self._param_helper.get_probe_params(gcmd)

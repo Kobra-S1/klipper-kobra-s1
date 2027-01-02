@@ -41,7 +41,8 @@ if want == "k2p":
     # No CS1237 load cell driver, STM32 reset helper or I2C driver on this MCU
     anycubic -= {"start_cs1237_report", "config_reset", "i2c_set_software_bus"}
     anycubic.add("bootloader_query_entery")
-load_cell = {"query_cs1237", "cs1237_attach_trigger_analog", "trigger_analog_home"}
+load_cell = {"query_cs1237", "cs1237_attach_trigger_analog", "trigger_analog_home",
+             "trigger_analog_config_output"}
 if want == "anycubic" and load_cell & names:
     sys.exit(f"FAIL: {name}: carries upstream's CS1237 driver")
 if want == "anycubic-upstream-cs1237":

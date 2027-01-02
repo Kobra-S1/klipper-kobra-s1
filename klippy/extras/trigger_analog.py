@@ -292,10 +292,21 @@ class MCU_trigger_analog:
         self._oid = self._mcu.create_oid()
         self._home_cmd = self._query_state_cmd = None
         self._set_raw_range_cmd = self._set_trigger_cmd = None
+        self._output_pin = None
         self._mcu.register_config_callback(self._build_config)
 
     def setup_sos_filter(self, sos_filter):
         self._sos_filter = sos_filter
+
+    # Fork addition: an output pin on the sensor's MCU raised on every
+    # trigger and released by the next home command. pin_params from
+    # pins.lookup_pin(..., can_invert=True).
+    def setup_output_pin(self, pin_params):
+        if pin_params['chip'] is not self._mcu:
+            raise self._printer.config_error(
+                "trigger output pin %s must be on the sensor's mcu '%s'"
+                % (pin_params['pin'], self._mcu.get_name()))
+        self._output_pin = pin_params
 
     def _build_config(self):
         self._sensor.setup_trigger_analog(self._oid)
@@ -305,6 +316,11 @@ class MCU_trigger_analog:
         self._mcu.add_config_cmd(
             "config_trigger_analog oid=%d sos_filter_oid=%d" % (
                 self._oid, self._sos_filter.get_oid()))
+        if self._output_pin is not None:
+            self._mcu.add_config_cmd(
+                "trigger_analog_config_output oid=%d pin=%s active=%d" % (
+                    self._oid, self._output_pin['pin'],
+                    not self._output_pin['invert']))
         # Lookup commands
         self._query_state_cmd = self._mcu.lookup_query_command(
             "trigger_analog_query_state oid=%c",

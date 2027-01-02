@@ -178,7 +178,7 @@ an image carries one of them.
 | Build | Klipper config | Image file |
 |---|---|---|
 | `./build.sh --board ks1` (default) | `[cs1237]` and `[probe_ks1]` | `firmware_v<version>_<date>.bin` |
-| `./build.sh --board ks1 --cs1237 upstream` | `[load_cell_probe]` | `firmware_v<version>_<date>_cs1237-upstream.bin` |
+| `./build.sh --board ks1 --cs1237 upstream` | `[load_cell_probe]`, see [kobra-s1-load-cell.cfg](config/kobra-s1-load-cell.cfg) | `firmware_v<version>_<date>_cs1237-upstream.bin` |
 
 Keep the default for an existing setup. The upstream driver is **not yet tested
 on a printer**: keep a hand on the power switch for the first `G28`. It needs a

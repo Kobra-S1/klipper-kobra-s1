@@ -72,7 +72,7 @@ unset CC
 ./scripts/test-anycubic-flash-layout.sh
 PYTHON=$PYTHON ./scripts/test-anycubic-ota.sh
 (cd klippy && $PYTHON -m unittest extras.test_cs1237)
-$PYTHON test/load_cell/test_load_cell_on_demand.py
+PYTHON=$PYTHON ./scripts/test-load-cell.sh
 finish_test anycubic "Anycubic MCU builds and OTA"
 
 

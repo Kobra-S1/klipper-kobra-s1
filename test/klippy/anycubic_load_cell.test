@@ -1,0 +1,6 @@
+# Homing and probing with the Kobra S1 toolhead load cell
+DICTIONARY anycubic-ks1-upstream-cs1237.dict nozzle_mcu=anycubic-ks1-upstream-cs1237.dict
+CONFIG anycubic_load_cell.cfg
+
+G28
+PROBE

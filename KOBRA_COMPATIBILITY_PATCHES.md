@@ -9,6 +9,18 @@ This document lists compatibility additions on branch `Kobra-S1-Dev`.
 - `src/cs1237_ks1.h`
 - `CONFIG_ANYCUBIC_CS1237_UPSTREAM` (`src/stm32/Kconfig`) builds upstream's
   `src/sensor_cs1237.c` and trigger code instead; both define `config_cs1237`
+- That build drops printf float support (`src/stm32/Makefile`) to fit the OTA
+  limit
+
+### Load cell probing with upstream CS1237
+- `klippy/extras/load_cell.py`: reads the sensor only while a consumer needs it
+- `klippy/extras/load_cell_probe.py`: tap quality checks;
+  `klippy/extras/trigger_pin_endstop.py` and `src/trigger_analog.c`: trigger on
+  an output line into the mainboard endstop input
+- `klippy/extras/probe.py`: `samples_tolerance_mode: cluster` and substitute
+  points (`probe_eddy_current.py` passes `restart`)
+- `klippy/extras/garbage_collection.py`: fork fix used by probing
+- `config/kobra-s1-load-cell.cfg`: tuned Kobra S1 settings
 
 ### LIS2DW12 module
 - `src/sensor_lis2dw12.c` (active module used by `src/Makefile`)

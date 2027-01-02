@@ -32,6 +32,15 @@ class GarbageCollection:
         self._last_gc_times = [0., 0., 0.]
         reactor = printer.get_reactor()
         reactor.set_idle_notifier(self._handle_idle)
+        # Fork addition: no older-generation collection during a homing or
+        # probing move. Its step queue is only a fraction of a second deep,
+        # and a full collection on a slow host (145 ms on a BTT CB2 with a
+        # load cell probe streaming) let it run dry: "Timer too close".
+        self._in_homing_move = False
+        printer.register_event_handler("homing:homing_move_begin",
+                                       self._handle_homing_move_begin)
+        printer.register_event_handler("homing:homing_move_end",
+                                       self._handle_homing_move_end)
         printer.register_event_handler("klippy:analyze_shutdown",
                                        self._handle_analyze_shutdown)
         gc.disable()
@@ -47,13 +56,19 @@ class GarbageCollection:
     def _handle_analyze_shutdown(self, msg, details):
         logging.info("Reactor garbage collection: %s", self._last_gc_times)
 
+    def _handle_homing_move_begin(self, hmove):
+        self._in_homing_move = True
+
+    def _handle_homing_move_end(self, hmove):
+        self._in_homing_move = False
+
     def _handle_idle(self, eventtime, start_busy_time):
         gi = gc.get_count()
         if gi[0] < 700:
             return False
         # Reactor is idle and gc is due - run it
         gc_level = 0
-        if gi[1] >= 10:
+        if gi[1] >= 10 and not self._in_homing_move:
             gc_level = 1
             if gi[2] >= 10:
                 gc_level = 2
